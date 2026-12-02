@@ -6,14 +6,17 @@ uniform int state;
 out vec4 final_color;
 
 in vec2 tex_coords;
+in vec2 original_uv;
+in vec3 debug_color;
 
 void main() {
-	final_color = texture( test_texture, tex_coords );
-	if ( final_color.a < 0.5f ) {
-		discard;
-	}
+	float TEXTURE_SIZE = 2.0;
+	float x_remainder = tex_coords.x - floor( tex_coords.x );
+	float y_remainder = tex_coords.y - floor( tex_coords.y );
 
-	if ( state == -1 ) {
-		final_color = vec4( 0.682, 0.82, 0.541, 1.0 );
+	final_color = vec4( debug_color, 1.0 );
+
+	if ( original_uv.x > -0.5 ) {
+		final_color = texture( test_texture, vec2( original_uv.x + x_remainder, original_uv.y + y_remainder ) / TEXTURE_SIZE );
 	}
 }

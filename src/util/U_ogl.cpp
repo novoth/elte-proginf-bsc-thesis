@@ -106,6 +106,8 @@ OGL_obj create_obj_from_mesh( const Mesh& mesh ) {
 
 	glVertexArrayElementBuffer( gpu_obj.vao_id, gpu_obj.ibo_id );
 
+	gpu_obj.is_lines = mesh.is_lines;
+
 	return gpu_obj;
 }
 
@@ -251,6 +253,20 @@ glm::vec2 bezier_2der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& 
 	return ret;
 }
 
+float get_bezier_signed_curve_radius( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t ) {
+	glm::vec2 der1 = bezier_1der( a, b, c, d, t );
+	glm::vec2 der2 = bezier_2der( a, b, c, d, t );
+
+	float der1_sqr_len = glm::dot( der1, der1 );
+	float cross = der1.x * der2.y - der1.y * der2.x;
+
+	if ( std::abs( cross ) < 0.0001f ) {
+		return std::numeric_limits<float>::infinity();
+	}
+
+	return std::pow( der1_sqr_len, 1.5f ) / cross;
+}
+
 glm::vec2 rot_right( const glm::vec2& v ) {
 	return glm::vec2( v.y, -v.x );
 }
@@ -283,79 +299,6 @@ marker_id fill_marker_id( const unsigned int& segment_id, const unsigned int& po
 void read_marker_id( const marker_id& id, unsigned int& segment_id, unsigned int& point_id ) {
 	point_id = id % 4;
 	segment_id = id >> 2;
-}
-
-std::vector< GLuint > triangulate_counterclockwise( const std::vector< glm::vec2 >& points ) {
-	
-	std::vector< Int_vec_pair > pairs = {};
-
-	std::vector< GLuint > ret = {};
-
-	for ( int i = 0; i < points.size(); ++i ) {
-		pairs.push_back( Int_vec_pair( i, points[ i ] ) );
-	}
-
-	int i = -1;
-	int prev_i, next_i;
-	bool was_cuttable = false;
-	int failsafe_count = 0;
-	
-	while ( pairs.size() > 3 ) {
-		was_cuttable = false;
-		while ( !was_cuttable ) {
-			++failsafe_count;
-
-
-			if ( failsafe_count > 1000 ) {
-				throw std::exception( "Failsafe count exceeded the limit. Could not triangulate mesh." );
-			}
-				
-			++i;
-			i = safe_index_vector( pairs, i );
-			prev_i = safe_index_vector( pairs, i - 1 );
-			next_i = safe_index_vector( pairs, i + 1 );
-
-
-			Int_vec_pair& prev_pair = pairs[ prev_i ];
-			Int_vec_pair& current_pair = pairs[ i ];
-			Int_vec_pair& next_pair = pairs[ next_i ];
-
-			if ( is_convex_triangle( prev_pair.pos, current_pair.pos, next_pair.pos ) ) {
-				continue;
-			}
-
-			was_cuttable = true;
-			for ( int j = 0; j < pairs.size(); ++j ) {
-				if ( pairs[ j ].idx == prev_pair.idx || pairs[ j ].idx == current_pair.idx || pairs[ j ].idx == next_pair.idx ) {
-					continue;
-				}
-
-				if ( triangle_contains_point( prev_pair.pos, current_pair.pos, next_pair.pos, pairs[ j ].pos ) ) {
-					was_cuttable = false;
-					break;
-				}
-			}
-
-			if ( was_cuttable ) {
-				failsafe_count = 0;
-
-				ret.push_back( ( GLuint )current_pair.idx );
-
-				ret.push_back( ( GLuint )prev_pair.idx );
-				ret.push_back( ( GLuint )next_pair.idx );
-
-				pairs.erase( pairs.begin() + i );
-
-				i = safe_index_vector( pairs, i + 1 );
-			}
-		}
-	}
-
-	ret.push_back( ( GLuint )pairs[ 1 ].idx );
-	ret.push_back( ( GLuint )pairs[ 0 ].idx );
-	ret.push_back( ( GLuint )pairs[ 2 ].idx );
-
-	return ret;
 }
 
 bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& point ) {
@@ -411,6 +354,117 @@ int safe_index_vector( const std::vector< T >& vector, int idx ) {
 	}
 
 	return idx;
+}
+
+std::vector< GLuint > triangulate_road( const int& left_point_count ) {
+	// first is right, then left
+	std::vector< GLuint > ret_vector = {};
+
+	for ( int i = 1; i < left_point_count; ++i ) {
+		// 2i -> right point of pair
+		// 2i + 1 -> left point of pair
+
+		ret_vector.push_back( static_cast< GLuint >( 2 * ( i - 1 ) ) );
+		ret_vector.push_back( static_cast< GLuint >( 2 * ( i ) ) );
+		ret_vector.push_back( static_cast< GLuint >( 2 * ( i - 1 ) + 1 ) );
+
+		ret_vector.push_back( static_cast< GLuint >( 2 * ( i - 1 ) + 1 ) );
+		ret_vector.push_back( static_cast< GLuint >( 2 * ( i ) ) );
+		ret_vector.push_back( static_cast< GLuint >( 2 * ( i ) + 1 ) );
+	}
+
+	return ret_vector;
+}
+
+glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec ) {
+	return glm::vec3( vec.x, 0.f, vec.y );
+}
+
+std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip ) {
+	std::vector< Vec_pair > segments = {};
+	segments.reserve( combined_linestrip.size() - 1 );
+
+	std::vector< Vec_pair* > open_pairs = {};
+
+	std::set< Vec_pair*, Sort_by_start > start_segments = {};
+	std::set< Vec_pair*, Sort_by_end > end_segments = {};
+
+	std::vector< glm::vec2 > intersections = {};
+	
+	int global_id = 0;
+	for ( int i = 1; i < static_cast< int >( combined_linestrip.size() ); ++i ) {
+		segments.emplace_back( global_id, combined_linestrip[ i - 1 ], combined_linestrip[ i ] );
+
+		Vec_pair* pair_pointer = &segments.back();
+
+		start_segments.insert( pair_pointer );
+		end_segments.insert( pair_pointer );
+
+		++global_id;
+	}
+	
+	while ( !start_segments.empty() || !end_segments.empty() ) {
+		
+		bool is_start_first = end_segments.empty() || ( !start_segments.empty() && ( *start_segments.begin() )->start.x <= ( *end_segments.begin() )->end.x );
+
+		if ( is_start_first ) {
+			Vec_pair* current = *start_segments.begin();
+			start_segments.erase( start_segments.begin() );
+
+			for ( Vec_pair* pair : open_pairs ) {
+				if ( pair->id == current->id ) {
+					continue;
+				}
+
+				glm::vec2 tu = get_intersection_t_u_from( *pair, *current );
+				
+				if ( tu.x > 0.f && tu.x < 1.f && tu.y > 0.f && tu.y < 1.f ) {
+					glm::vec2 intersection = pair->start + s_mult( tu.x, pair->end - pair->start );
+
+					intersections.push_back( intersection );
+				}
+			}
+
+			open_pairs.push_back( current );
+		} else {
+			Vec_pair* current = *end_segments.begin();
+			end_segments.erase( end_segments.begin() );
+
+			std::vector< Vec_pair* >::iterator now_closed_pair = std::find( open_pairs.begin(), open_pairs.end(), current );
+
+			if ( now_closed_pair != open_pairs.end() ) {
+				open_pairs.erase( now_closed_pair );
+			}
+		}
+	}
+
+	return intersections;
+}
+
+glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b ) {
+	// I = a.start + ( a.end - a.start ) * t
+
+	// ac - c - a
+	// t = cross( ac, cd ) / cross( ab, cd )
+	// u = -cross( ab, ac ) / cross( ab, cd )
+
+	glm::vec2 ac = b.start - a.start;
+	glm::vec2 ab = a.end - a.start;
+	glm::vec2 cd = b.end - b.start;
+
+	float cross_ac_cd = cross_2d( ac, cd );
+	float cross_ab_ac = cross_2d( ab, ac );
+	float cross_ab_cd = cross_2d( ab, cd );
+
+	if ( std::abs( cross_ab_cd ) > 0.00001f * glm::length( ab ) * glm::length( cd ) ) {
+		return glm::vec2( cross_ac_cd / cross_ab_cd, -cross_ab_ac / cross_ab_cd );
+	} else {
+		return glm::vec2( -1.f, -1.f );
+	}
+}
+
+float cross_2d( const glm::vec2& a, const glm::vec2& b ) {
+	return a.x * b.y - a.y * b.x;
 }
 
 #pragma region modifier functions

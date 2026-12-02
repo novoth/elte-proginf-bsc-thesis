@@ -31,6 +31,11 @@ void App::init_shaders() {
 	attach_shader( test_shader, GL_FRAGMENT_SHADER, "shader/test.frag" );
 	link_program( test_shader );
 
+	ground_shader = glCreateProgram();
+	attach_shader( ground_shader, GL_VERTEX_SHADER, "shader/test.vert" );
+	attach_shader( ground_shader, GL_FRAGMENT_SHADER, "shader/ground.frag" );
+	link_program( ground_shader );
+
 	non_lit_ground_sdr_with_local_texturing = glCreateProgram();
 	attach_shader( non_lit_ground_sdr_with_local_texturing, GL_VERTEX_SHADER, "shader/2d_road/non_lit_ground_sdr_with_local_textures.vert" );
 	attach_shader( non_lit_ground_sdr_with_local_texturing, GL_FRAGMENT_SHADER, "shader/2d_road/non_lit_ground_sdr_with_local_textures.frag" );
@@ -54,7 +59,7 @@ void App::init_textures() {
 	glSamplerParameteri( pixel_2d_sampler_id, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 	glSamplerParameteri( pixel_2d_sampler_id, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 
-	Img test_img = load_img_from_file( "asset/test.png" );
+	Img test_img = load_img_from_file( "asset/atlas.png" );
 	glCreateTextures( GL_TEXTURE_2D, 1, &test_texture_id );
 	glTextureStorage2D( test_texture_id, mip_level_count( test_img ), GL_RGBA8, test_img.width, test_img.height );
 	glTextureSubImage2D( test_texture_id, 0, 0, 0, test_img.width, test_img.height, GL_RGBA, GL_UNSIGNED_BYTE, test_img.data() );
@@ -122,7 +127,7 @@ bool App::init() {
 	selected_road = 0;
 
 	tmp_select_road( selected_road );
-	tmp_bezier_line = create_obj_from_mesh( road_segments[ 0 ].generate_road_mesh( tmp_road_resolution ) );
+	tmp_bezier_line = tmp_generate_road_at_res( tmp_road_resolution );
 
 	return true;
 }
@@ -131,6 +136,7 @@ bool App::init() {
 #pragma region cleanup
 void App::clean_shaders() {
 	glDeleteProgram( test_shader );
+	glDeleteProgram( ground_shader );
 	glDeleteProgram( non_lit_ground_sdr_with_local_texturing );
 	glDeleteProgram( outline_shader );
 }
@@ -348,8 +354,15 @@ void App::tmp_marker_moved( const Marker_moved_arg& arg ) {
 
 	if ( selected_road > -1 ) {
 		clean_ogl_obj( tmp_bezier_line );
-		tmp_bezier_line = create_obj_from_mesh( road_segments[ selected_road ].generate_road_mesh( 0.2f ) );
+		tmp_bezier_line = tmp_generate_road_at_res( tmp_road_lowres );
 	}
+}
+
+OGL_obj App::tmp_generate_road_at_res( const float& res ) {
+	if ( selected_road == -1 ) {
+		return OGL_obj();
+	}
+	return create_obj_from_mesh( road_segments[ selected_road ].generate_road_mesh( res ) );
 }
 
 #pragma region rendering
@@ -358,43 +371,28 @@ void App::set_common_uniforms() {
 	glUniformMatrix4fv( uniform_location( "view_proj" ), 1, GL_FALSE, glm::value_ptr( view_proj_mtx ) );
 }
 
-void App::draw_ogl_obj(OGL_obj ogl_obj, const glm::mat4& world_mtx, bool lines ) {
+void App::draw_ogl_obj(OGL_obj ogl_obj, const glm::mat4& world_mtx ) {
 	glUniformMatrix4fv( uniform_location( "world" ), 1, GL_FALSE, glm::value_ptr( world_mtx ) );
 	glUniformMatrix4fv( uniform_location( "world_i_t" ), 1, GL_FALSE, glm::value_ptr( glm::transpose( glm::inverse( world_mtx ) ) ) );
 	glBindVertexArray( ogl_obj.vao_id );
-	if ( !lines ) {
-		triangles_rendered += ogl_obj.count / 3;
-		glDrawElements( GL_TRIANGLES, ogl_obj.count, GL_UNSIGNED_INT, nullptr );
-	} else {
+	if ( ogl_obj.is_lines ) {
 		line_segments_rendered += ogl_obj.count;
 		glDrawElements( GL_LINE_STRIP, ogl_obj.count, GL_UNSIGNED_INT, nullptr );
+	} else {
+		triangles_rendered += ogl_obj.count / 3;
+		glDrawElements( GL_TRIANGLES, ogl_obj.count, GL_UNSIGNED_INT, nullptr );
 	}
 }
 
 void App::render_ground() {
-	glUseProgram( test_shader );
+	glUseProgram( ground_shader );
 
 	set_common_uniforms();
-
-	glUniform1i( uniform_location( "state" ), -1 );
 
 	glm::vec3 ground_quad_transform = camera->get_look_at();
 	ground_quad_transform.y = 0.f;
 	ground_quad_transform += glm::vec3( -.5f, 0, -.5f ) * ground_size;
 	draw_ogl_obj( ground, glm::scale( glm::translate( glm::mat4( 1.f ), ground_quad_transform ), glm::vec3( 1.f, 1.f, 1.f) * ground_size ) );
-}
-
-void App::render_test() {
-	glUseProgram( test_shader );
-	glBindSampler( 0, pixel_2d_sampler_id );
-
-	set_common_uniforms();
-
-	glBindTextureUnit( 0, test_texture_id );
-	glUniform1i( uniform_location( "test_texture" ), 0 );
-	glUniform1i( uniform_location( "state" ), 0 );
-
-	draw_ogl_obj( tmp_bezier_line, glm::translate( glm::mat4( 1.f ), glm::vec3( 0.f, 0.f, 0.f) ) );
 }
 
 void App::render_all_markers() {
@@ -452,7 +450,6 @@ void App::tmp_render_bezier() {
 
 	glBindTextureUnit( 0, test_texture_id );
 	glUniform1i( uniform_location( "test_texture" ), 0 );
-	glUniform1i( uniform_location( "state" ), 0 );
 
 	draw_ogl_obj( tmp_bezier_line, glm::mat4( 1.0f ) );
 }
@@ -505,10 +502,10 @@ void App::render_gui() {
 		}
 		if ( selected_road != -1 ) {
 			if ( ImGui::DragFloat( "Road left", &road_segments[ selected_road ].tmp_left, 0.05f ) ) {
-				tmp_bezier_line = create_obj_from_mesh( road_segments[ selected_road ].generate_road_mesh( 0.2f ) );
+				tmp_bezier_line = tmp_generate_road_at_res( tmp_road_lowres );
 			}
 			if ( ImGui::DragFloat( "Road right", &road_segments[ selected_road ].tmp_right, 0.05f ) ) {
-				tmp_bezier_line = create_obj_from_mesh( road_segments[ selected_road ].generate_road_mesh( 0.2f ) );
+				tmp_bezier_line = tmp_generate_road_at_res( tmp_road_lowres );
 			}
 		}
 	}
@@ -577,7 +574,7 @@ void App::mouse_down( const SDL_MouseButtonEvent& event ) {
 				}
 			}
 			tmp_select_road( selected_road );
-			tmp_bezier_line = create_obj_from_mesh( road_segments[ selected_road ].generate_road_mesh( 0.2f ) );
+			tmp_bezier_line = tmp_generate_road_at_res( tmp_road_lowres );
 			
 			break;
 		}
@@ -615,7 +612,7 @@ void App::mouse_down( const SDL_MouseButtonEvent& event ) {
 void App::mouse_up( const SDL_MouseButtonEvent& event ) {
 	if ( mouse_dragging ) {
 		if ( selected_road != -1 ) {
-			tmp_bezier_line = create_obj_from_mesh( road_segments[ selected_road ].generate_road_mesh( tmp_road_resolution ) );
+			tmp_bezier_line = tmp_generate_road_at_res( tmp_road_resolution );
 		}
 		mouse_dragging = false;
 		selected_marker = -1;

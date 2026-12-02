@@ -2,6 +2,7 @@
 
 #include <glm/glm.hpp>
 #include <vector>
+#include <set>
 #include <GL/glew.h>
 #include <filesystem>
 
@@ -26,6 +27,7 @@ struct Vertex {
 struct Mesh {
 	std::vector<Vertex> vertices;
 	std::vector<GLuint> indices;
+	bool is_lines = false;
 };
 
 struct OGL_obj {
@@ -33,6 +35,7 @@ struct OGL_obj {
 	GLuint ibo_id = 0;
 	GLuint vao_id = 0;
 	GLsizei count = 0;
+	bool is_lines = false;
 };
 
 struct Img {
@@ -130,10 +133,51 @@ private:
 	std::function< void( Marker_moved_arg ) > notify_on_update;
 };
 
-struct Int_vec_pair {
-	int idx;
+struct Road_point {
 	glm::vec2 pos;
+	glm::vec2 forward;
+	float signed_curve_radius;
+	float t_sample;
+	bool allowed = true;
 };
+
+struct Vec_pair {
+	glm::vec2 start;
+	glm::vec2 end;
+	int id;
+
+	Vec_pair( int in_id, glm::vec2 in_a, glm::vec2 in_b ) {
+		if ( in_a.x <= in_b.x ) {
+			start = in_a;
+			end = in_b;
+		} else {
+			start = in_b;
+			end = in_a;
+		}
+
+		id = in_id;
+	}
+};
+
+#pragma region Vec_pair comparator structs
+struct Sort_by_start {
+	bool operator()( const Vec_pair* a, const Vec_pair* b ) const {
+		if ( a->start.x != b->start.x ) {
+			return a->start.x < b->start.x;
+		}
+		return a->id < b->id;
+	}
+};
+
+struct Sort_by_end {
+	bool operator()( const Vec_pair* a, const Vec_pair* b ) const {
+		if ( a->end.x != b->end.x ) {
+			return a->end.x < b->end.x;
+		}
+		return a->id < b->id;
+	}
+};
+#pragma endregion
 
 #pragma region key modifiers
 enum class Modifier : unsigned char {
@@ -171,13 +215,18 @@ bool ray_hit_ground_plane( const Ray ray, glm::vec2& position );
 glm::vec2 bezier( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 bezier_2der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
+float get_bezier_signed_curve_radius( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 rot_right( const glm::vec2& v );
 glm::vec2 lerp_vec2( const glm::vec2 point_a, const glm::vec2 point_b, const float t );
 glm::vec2 s_mult( const float& s, const glm::vec2& v );
 marker_id fill_marker_id( const unsigned int& segment_id, const unsigned int& point_id );
 void read_marker_id( const marker_id& id, unsigned int& segment_id, unsigned int& point_id );
-std::vector< GLuint > triangulate_counterclockwise( const std::vector< glm::vec2 >& points );
 bool is_convex_triangle( const glm::vec2& prev, const glm::vec2& current, const glm::vec2& next );
 template <typename T>
 int safe_index_vector( const std::vector< T >& vector, int idx );
 bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& point );
+std::vector< GLuint > triangulate_road( const int& left_point_count );
+glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec );
+std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip );
+glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b );
+float cross_2d( const glm::vec2& a, const glm::vec2& b );

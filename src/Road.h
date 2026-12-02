@@ -24,6 +24,7 @@ public:
 	~Road();
 
 	glm::vec2 sample_bezier_segment( const int segment_id, const float t );
+	float sample_curvature_auto_segment( const float t );
 	glm::vec2 sample_bezier_auto_segment( const float t );
 	glm::vec2 sample_bezier_derivative_auto( const int& derivative, const float& t );
 	std::vector<Marker> get_road_markers();
@@ -44,5 +45,7 @@ protected:
 	// (Start)->P ( H H P ) * ( n + 1 )
 	glm::vec2 start_point = glm::vec2( 0.f, 0.f );
 	std::vector<Bezier_segment> bezier_segments;
+	
+	std::vector< Road_point > road_points = {};
 
 };
