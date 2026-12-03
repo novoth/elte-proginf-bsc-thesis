@@ -75,7 +75,70 @@ int main( int argc, char* args[] ) {
 	ImGui_ImplSDL3_InitForOpenGL( window, ogl_context );
 	ImGui_ImplOpenGL3_Init();
 
-	ImGui::StyleColorsLight();
+	// ImGUI styling
+	{
+		ImGuiStyle& s = ImGui::GetStyle();
+
+		std::ifstream file( "style.imgui", std::ios::binary );
+		if ( file )
+		{
+			file.read(
+				reinterpret_cast<char*>(&s),
+				sizeof(ImGuiStyle)
+			);
+			file.close();
+		}
+
+		ImVec4* colors = ImGui::GetStyle().Colors;
+		colors[ImGuiCol_FrameBgHovered]         = ImVec4(0.98f, 0.75f, 0.26f, 0.40f);
+		colors[ImGuiCol_FrameBgActive]          = ImVec4(0.98f, 0.75f, 0.26f, 0.67f);
+		colors[ImGuiCol_TitleBg]                = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_TitleBgActive]          = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_TitleBgCollapsed]       = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_ScrollbarGrab]          = ImVec4(0.98f, 0.75f, 0.26f, 0.80f);
+		colors[ImGuiCol_ScrollbarGrabHovered]   = ImVec4(0.98f, 0.75f, 0.26f, 0.85f);
+		colors[ImGuiCol_ScrollbarGrabActive]    = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_CheckMark]              = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_SliderGrab]             = ImVec4(0.98f, 0.75f, 0.26f, 0.78f);
+		colors[ImGuiCol_SliderGrabActive]       = ImVec4(0.98f, 0.75f, 0.26f, 0.60f);
+		colors[ImGuiCol_Button]                 = ImVec4(0.98f, 0.75f, 0.26f, 0.40f);
+		colors[ImGuiCol_ButtonHovered]          = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_ButtonActive]           = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_Header]                 = ImVec4(0.98f, 0.75f, 0.26f, 0.31f);
+		colors[ImGuiCol_HeaderHovered]          = ImVec4(0.98f, 0.75f, 0.26f, 0.80f);
+		colors[ImGuiCol_HeaderActive]           = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_SeparatorHovered]       = ImVec4(0.98f, 0.75f, 0.26f, 0.78f);
+		colors[ImGuiCol_SeparatorActive]        = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_ResizeGrip]             = ImVec4(0.94f, 0.94f, 0.94f, 0.17f);
+		colors[ImGuiCol_ResizeGripHovered]      = ImVec4(0.98f, 0.75f, 0.26f, 0.67f);
+		colors[ImGuiCol_ResizeGripActive]       = ImVec4(0.98f, 0.75f, 0.26f, 0.95f);
+		colors[ImGuiCol_TabHovered]             = ImVec4(0.98f, 0.75f, 0.26f, 0.80f);
+		colors[ImGuiCol_Tab]                    = ImVec4(0.98f, 0.75f, 0.26f, 0.93f);
+		colors[ImGuiCol_TabSelected]            = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_TabSelectedOverline]    = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_TabDimmed]              = ImVec4(0.94f, 0.93f, 0.92f, 0.99f);
+		colors[ImGuiCol_TabDimmedSelected]      = ImVec4(0.91f, 0.86f, 0.74f, 1.00f);
+		colors[ImGuiCol_TabDimmedSelectedOverline]  = ImVec4(1.00f, 0.79f, 0.26f, 0.00f);
+		colors[ImGuiCol_PlotHistogram]          = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_TableHeaderBg]          = ImVec4(0.98f, 0.93f, 0.78f, 1.00f);
+		colors[ImGuiCol_TableBorderStrong]      = ImVec4(0.64f, 0.62f, 0.57f, 1.00f);
+		colors[ImGuiCol_TableBorderLight]       = ImVec4(0.74f, 0.72f, 0.68f, 1.00f);
+		colors[ImGuiCol_TextLink]               = ImVec4(0.98f, 0.75f, 0.26f, 1.00f);
+		colors[ImGuiCol_TextSelectedBg]         = ImVec4(0.98f, 0.71f, 0.26f, 0.35f);
+		colors[ImGuiCol_DragDropTarget]         = ImVec4(0.98f, 0.69f, 0.26f, 0.95f);
+		colors[ImGuiCol_NavCursor]              = ImVec4(0.98f, 0.73f, 0.26f, 0.80f);
+
+
+		// saving style
+		/*ImGuiStyle& s = ImGui::GetStyle();
+
+		std::ofstream file( "style.imgui", std::ios::binary);
+
+		file.write(
+		reinterpret_cast<const char*>(&s),
+		sizeof(ImGuiStyle)
+		);*/
+	}
 
 	glLineWidth( 5.f );
 
@@ -90,7 +153,6 @@ int main( int argc, char* args[] ) {
 		}
 
 		bool should_quit = false;
-		bool show_imgui = true;
 
 		while ( !should_quit ) {
 			#pragma region event handling
@@ -166,9 +228,7 @@ int main( int argc, char* args[] ) {
 			ImGui_ImplSDL3_NewFrame();
 
 			ImGui::NewFrame();
-			if ( show_imgui ) {
-				app.render_gui();
-			}
+			app.render_gui();
 			ImGui::Render();
 
 			ImGui_ImplOpenGL3_RenderDrawData( ImGui::GetDrawData() );

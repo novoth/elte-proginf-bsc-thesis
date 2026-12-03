@@ -1,7 +1,7 @@
 #include "Road.h"
 
-Road::Road() {
-
+Road::Road( int in_id ) {
+	id = in_id;
 }
 
 Road::~Road() {
@@ -248,10 +248,19 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 		}
 
 		for ( glm::vec2 intersection : intersections ) {
+			Vertex last = vertices.back();
+			last.normal = glm::vec3( 0.f, 0.f, 0.f );
+			indices.push_back( ( GLuint )vertices.size() );
+			vertices.push_back( last );
+
 			Vertex a;
 			a.pos = vec2_to_vec3_y0( intersection + glm::vec2( -.2, -.2 ) );
-			a.normal = glm::vec3( 1.f, 0.f, 1.f );
+			a.normal = glm::vec3( 0.f, 0.f, 0.f );
 
+			indices.push_back( ( GLuint )vertices.size() );
+			vertices.push_back( a );
+			
+			a.normal = glm::vec3( 1.f, 0.f, 0.f );
 			indices.push_back( ( GLuint )vertices.size() );
 			vertices.push_back( a );
 
@@ -277,10 +286,6 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 			vertices.push_back( d );
 
 			a.normal = glm::vec3( 1.f, 0.f, 0.f );
-			indices.push_back( ( GLuint )vertices.size() );
-			vertices.push_back( a );
-
-			a.normal = glm::vec3( 1.f, 0.f, 1.f );
 			indices.push_back( ( GLuint )vertices.size() );
 			vertices.push_back( a );
 		}

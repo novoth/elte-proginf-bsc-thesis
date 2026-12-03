@@ -5,6 +5,13 @@
 
 #include "util/U_ogl.h"
 
+enum Lane_type { ROAD, PAVEMENT, BIKE, GRASS };
+
+struct Lane {
+	Lane_type type;
+	float width;
+};
+
 struct Bezier_segment {
 	Bezier_segment( glm::vec2 start_handle, glm::vec2 end_handle, glm::vec2 end_point ) {
 		this->start_handle = start_handle;
@@ -20,7 +27,7 @@ struct Bezier_segment {
 class Road
 {
 public:
-	Road();
+	Road( int in_id );
 	~Road();
 
 	glm::vec2 sample_bezier_segment( const int segment_id, const float t );
@@ -35,11 +42,15 @@ public:
 
 	int segment_count() { return ( int )bezier_segments.size(); };
 
+	int get_id() { return id; }
+
 	Mesh generate_road_mesh( const float& d_t );
 	
 	float tmp_left = 2.f;
 	float tmp_right = 1.f;
-protected:
+private:
+
+	int id;
 
 	// Point (P), Handle (H) structure:
 	// (Start)->P ( H H P ) * ( n + 1 )

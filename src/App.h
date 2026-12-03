@@ -44,7 +44,10 @@ public:
 
 	void other_event( const SDL_Event& event );
 
-protected:
+private:
+
+	int generate_road_id();
+	int global_road_id = 0;
 
 	void init_debug_callback();
 
@@ -66,12 +69,11 @@ protected:
 	void render_all_markers();
 	void render_selected_marker();
 
+	bool show_imgui = true;
+
 	int triangles_rendered = 0;
 	int line_segments_rendered = 0;
 
-	float camera_dist = 1.f;
-
-	float marker_relative_scale = 0.15f;
 
 	void tick();
 	float tick_rate = 1.f;
@@ -101,6 +103,10 @@ protected:
 	Camera* camera;
 	std::vector<Marker> markers = {};
 	std::vector<Marker> move_affected_markers = {};
+	float marker_relative_scale = 0.15f;
+	float marker_grab_radius = 1.f;
+	float camera_dist = 1.f;
+	float camera_fov_y_degrees = 90.f;
 	int selected_marker = -1;
 
 	std::vector<Road> road_segments = {};

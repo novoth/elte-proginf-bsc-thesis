@@ -18,5 +18,9 @@ void main() {
 
 	if ( original_uv.x > -0.5 ) {
 		final_color = texture( test_texture, vec2( original_uv.x + x_remainder, original_uv.y + y_remainder ) / TEXTURE_SIZE );
+	} else {
+		if ( debug_color.r < 0.001 && debug_color.g < 0.001 && debug_color.b < 0.001 ) {
+			discard;
+		}
 	}
 }
