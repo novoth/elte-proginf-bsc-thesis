@@ -70,9 +70,15 @@ private:
 	void render_selected_marker();
 
 	bool show_imgui = true;
+	void render_selected_road_lane_editor_gui();
+	bool show_info_window = true;
+	void render_info_window();
+	bool show_settings_window = true;
+	void render_settings_window();
 
 	int triangles_rendered = 0;
 	int line_segments_rendered = 0;
+	int draw_call_count = 0;
 
 
 	void tick();
@@ -126,4 +132,7 @@ private:
 	void tmp_marker_moved( const Marker_moved_arg& arg );
 	void tmp_select_road( const int& new_selected_road );
 	OGL_obj tmp_generate_road_at_res( const float& res );
+
+	int lane_edited = -1;
+	bool showing_lane_add_modal = false;
 };

@@ -2,14 +2,31 @@
 
 #include <glm/glm.hpp>
 #include <stdexcept>
+#include <cstdlib>
 
 #include "util/U_ogl.h"
 
 enum Lane_type { ROAD, PAVEMENT, BIKE, GRASS };
 
+static const char* const Lane_type_strings[] = {
+	"Road",
+	"Pavement",
+	"Bike path",
+	"Grass",
+};
+
 struct Lane {
+	std::string name;
 	Lane_type type;
 	float width;
+
+	Lane() {
+		std::stringstream ss;
+		ss << "Lane #" << rand() % 9000 + 1000;
+		name = ss.str().c_str();
+		type = ROAD;
+		width = 1.f;
+	}
 };
 
 struct Bezier_segment {
@@ -48,9 +65,12 @@ public:
 	
 	float tmp_left = 2.f;
 	float tmp_right = 1.f;
+
+	std::vector< Lane > lanes = {};
 private:
 
 	int id;
+	AABB aabb;
 
 	// Point (P), Handle (H) structure:
 	// (Start)->P ( H H P ) * ( n + 1 )
@@ -59,4 +79,9 @@ private:
 	
 	std::vector< Road_point > road_points = {};
 
+	void draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector< Vertex >& vertices, const glm::vec2& point_a, const glm::vec2& point_b, const glm::vec2& point_c, const glm::vec2& point_d, const glm::vec3& color );
+
+	const glm::vec3 aabb_outline_color = glm::vec3( 187, 217, 157 ) / 255.f;
+	const glm::vec3 not_allowed_vertex_color = glm::vec3( 255, 0, 0 ) / 255.f;
+	const glm::vec3 allowed_vertex_color = glm::vec3( 51, 51, 49 ) / 255.f;
 };

@@ -159,6 +159,105 @@ struct Vec_pair {
 	}
 };
 
+class AABB {
+	float x_min = 0;
+	float x_max = 0;
+
+	float y_min = 0;
+	float y_max = 0;
+
+	bool init = false;
+
+	void swap_x() {
+		if ( x_min > x_max ) {
+			float tmp = x_min;
+			x_min = x_max;
+			x_max = tmp;
+		}
+	}
+
+	void swap_y() {
+		if ( y_min > y_max ) {
+			float tmp = y_min;
+			y_min = y_max;
+			y_max = tmp;
+		}
+	}
+
+public:
+	AABB() {
+		init = false;
+	}
+
+	AABB( const float& in_x_min, const float& in_y_min, const float& in_x_max, const float& in_y_max ) {
+		reinit( in_x_min, in_y_min, in_x_max, in_y_max );
+	}
+
+	void reinit( const float& in_x_min, const float& in_y_min, const float& in_x_max, const float& in_y_max ) {
+		x_min = in_x_min;
+		x_max = in_x_max;
+		y_min = in_y_min;
+		y_max = in_y_max;
+
+		swap_x();
+		swap_y();
+
+		init = true;
+	}
+
+	void set_x_min( float in_value ) {
+		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		x_min = in_value;
+		swap_x();
+	}
+	void set_x_max( float in_value ) {
+		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		x_max = in_value;
+		swap_x();
+	}
+	void set_y_min( float in_value ) {
+		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		y_min = in_value;
+		swap_y();
+	}
+	void set_y_max( float in_value ) {
+		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		y_max = in_value;
+		swap_y();
+	}
+
+	float get_x_min() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); } return x_min; }
+	float get_x_max() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); } return x_max; }
+	float get_y_min() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); } return y_min; }
+	float get_y_max() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); }return y_max; }
+
+	float get_size() { return ( x_max - x_min ) * ( y_max - y_min ); }
+
+	void invalidate() {
+		init = false;
+	}
+
+	void include( glm::vec2 point ) {
+		if ( !init ) {
+			reinit( point.x, point.y, point.x, point.y );
+		} else {
+			if ( point.x < x_min ) { set_x_min( point.x ); }
+			if ( point.y < y_min ) { set_y_min( point.y ); }
+			if ( point.x > x_max ) { set_x_max( point.x ); }
+			if ( point.y > y_max ) { set_y_max( point.y ); }
+		}
+	}
+
+	static bool do_overlap( const AABB& a, const AABB& b ) {
+		return a.x_min <= b.x_max && a.x_max >= b.x_min && a.y_min <= b.y_max && a.y_max >= b.y_min;
+	}
+
+	glm::vec2 x_min_y_min() { return glm::vec2( x_min, y_min ); }
+	glm::vec2 x_min_y_max() { return glm::vec2( x_min, y_max ); }
+	glm::vec2 x_max_y_min() { return glm::vec2( x_max, y_min ); }
+	glm::vec2 x_max_y_max() { return glm::vec2( x_max, y_max ); }
+};
+
 #pragma region Vec_pair comparator structs
 struct Sort_by_start {
 	bool operator()( const Vec_pair* a, const Vec_pair* b ) const {
@@ -227,6 +326,6 @@ int safe_index_vector( const std::vector< T >& vector, int idx );
 bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& point );
 std::vector< GLuint > triangulate_road( const int& left_point_count );
 glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec );
-std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip );
+std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max = 10 );
 glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b );
 float cross_2d( const glm::vec2& a, const glm::vec2& b );

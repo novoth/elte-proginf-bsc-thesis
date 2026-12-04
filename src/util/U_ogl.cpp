@@ -380,7 +380,7 @@ glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec ) {
 	return glm::vec3( vec.x, 0.f, vec.y );
 }
 
-std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip ) {
+std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max ) {
 	const float e = 0.0001f;
 
 	std::vector< Vec_pair > segments = {};
@@ -424,6 +424,10 @@ std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< g
 					glm::vec2 intersection = pair->start + s_mult( tu.x, pair->end - pair->start );
 
 					intersections.push_back( intersection );
+				}
+
+				if ( static_cast< int >( intersections.size() ) >= max ) {
+					return intersections;
 				}
 			}
 

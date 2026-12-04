@@ -378,6 +378,7 @@ void App::set_common_uniforms() {
 }
 
 void App::draw_ogl_obj(OGL_obj ogl_obj, const glm::mat4& world_mtx ) {
+	++draw_call_count;
 	glUniformMatrix4fv( uniform_location( "world" ), 1, GL_FALSE, glm::value_ptr( world_mtx ) );
 	glUniformMatrix4fv( uniform_location( "world_i_t" ), 1, GL_FALSE, glm::value_ptr( glm::transpose( glm::inverse( world_mtx ) ) ) );
 	glBindVertexArray( ogl_obj.vao_id );
@@ -462,6 +463,7 @@ void App::tmp_render_bezier() {
 
 void App::render() {
 	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+	draw_call_count = 0;
 	triangles_rendered = 0;
 	line_segments_rendered = 0;
 
@@ -488,41 +490,197 @@ void App::render() {
 }
 
 void App::render_gui() {
-	//ImGui::ShowDemoWindow();
-	//ImGui::ShowStyleEditor();
-
 	if ( show_imgui ) {
+		//ImGui::ShowDemoWindow();
+		//ImGui::ShowStyleEditor();
+
 		ImGui::SetNextWindowPos( ImVec2( 4, 4 ) );
+		ImGui::SetNextWindowSizeConstraints( ImVec2( window_size.x - 8, 0 ), ImVec2( window_size.x - 8, window_size.y - 8 ) );
+		ImGui::Begin( "Top Bar", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar );
+
+		ImGui::Checkbox( "Info", &show_info_window );
+		ImGui::SameLine();
+		
+		ImGui::Checkbox( "Settings", &show_settings_window );
+		//ImGui::SameLine();
+
+		ImGui::End();
+
+		if ( show_settings_window ) {
+			render_settings_window();
+		}
+
+		if ( show_info_window ) {
+			render_info_window();
+		}
+	}
+
+}
+
+void App::render_settings_window() {
+	ImGui::Begin( "Settings", &show_settings_window, ImGuiWindowFlags_AlwaysAutoResize );
+
+	float camera_fov_deg = glm::degrees( camera->get_fov_y() );
+	if ( ImGui::SliderFloat( "FOV", &camera_fov_deg, 10.f, 150.f, "%.0f" ) ) {
+		camera->set_fov_y( glm::radians( camera_fov_deg ) );
+	}
+
+	ImGui::End();
+}
+
+void App::render_info_window() {
+	ImGui::Begin( "Info ", &show_info_window, ImGuiWindowFlags_AlwaysAutoResize );
+
+	if ( ImGui::CollapsingHeader( "Rendering info" ) ) {
+
+		ImGui::BulletText( "FPS: %.1f", ImGui::GetIO().Framerate );
+		ImGui::BulletText( "Draw Calls: %d", draw_call_count);
+		ImGui::BulletText( "Triangles: %d", triangles_rendered );
+		ImGui::BulletText( "Lines: %d", line_segments_rendered );
+	}
+
+	ImGui::Text( "Facing: %c", orientation_char_from_camera_u( camera->u ) );
+
+	ImGui::Separator();
+
+	if ( ImGui::SliderInt( "Selected Road", &selected_road, -1, ( int )road_segments.size() - 1 ) ) {
+		selected_marker = -1;
+		tmp_select_road( selected_road );
+	}
+	if ( selected_road != -1 ) {
+		ImGui::SeparatorText( "Edit Road" );
+
+		App::render_selected_road_lane_editor_gui();
+	}
 
 
-		ImGui::Begin( "Info", &show_imgui, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize );
+	ImGui::End();
+}
 
-		ImGui::Text( "FPS: %.1f", ImGui::GetIO().Framerate );
-		ImGui::Text( "Triangles: %d", triangles_rendered );
-		ImGui::Text( "Lines: %d", line_segments_rendered );
-		ImGui::Text( "Facing: %c", orientation_char_from_camera_u( camera->u ) );
+void App::render_selected_road_lane_editor_gui() {
+	if ( selected_road < 0 ) {
+		return;
+	}
+
+	if ( ImGui::CollapsingHeader( "Lanes" ) ) {
+		std::vector< Lane >& lanes = road_segments[ selected_road ].lanes;
+
+		bool dirty = false;
+
+		int edit_index = -1;
+		int move_from_index = -1;
+		int move_to_index = -1;
+		int delete_index = -1;
+
+
+		const int lane_count = static_cast< int >( lanes.size() );
+
+		for ( int i = 0; i < lane_count; ++i ) {
+			ImGui::PushID( i );
+
+			const char* label;
+			if ( lanes[ i ].name.empty() ) {
+				label = "Lane #?";
+			} else {
+				label = lanes[ i ].name.c_str();
+			}
+
+			ImGui::Selectable( label, lane_edited == i, ImGuiSelectableFlags_AllowDoubleClick, ImVec2( 180, 0 ) );
+			if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+				edit_index = i;
+			}
+
+			ImGui::SameLine();
+
+			ImGui::BeginDisabled( i == 0 );
+			if ( ImGui::ArrowButton( "move up", ImGuiDir_Up ) ) {
+				move_from_index = i;
+				move_to_index = i - 1;
+			}
+			ImGui::EndDisabled();
+
+			ImGui::SameLine();
+
+			ImGui::BeginDisabled( i == lane_count - 1 );
+			if ( ImGui::ArrowButton( "move down", ImGuiDir_Down ) ) {
+				move_from_index = i;
+				move_to_index = i + 1;
+			}
+			ImGui::EndDisabled();
+
+			ImGui::SameLine();
+
+			ImGui::BeginDisabled( lane_count <= 1 );
+			if ( ImGui::Button( "Del" ) ) {
+				delete_index = i;
+			}
+			ImGui::EndDisabled();
+
+			ImGui::PopID();
+		}
+
+		if ( move_from_index != -1 ) {
+			std::swap( lanes[ move_from_index ], lanes[ move_to_index ] );
+			dirty = true;
+		} else if ( delete_index != -1 ) {
+			lanes.erase( lanes.begin() + delete_index );
+			dirty = true;
+		}
 
 		ImGui::Separator();
 
-		float camera_fov_deg = glm::degrees( camera->get_fov_y() );
-		if ( ImGui::SliderFloat( "FOV", &camera_fov_deg, 10.f, 150.f, "%.0f" ) ) {
-			camera->set_fov_y( glm::radians( camera_fov_deg ) );
+		if ( ImGui::Button( "Add" ) ) {
+			lanes.emplace_back();
+			dirty = true;
 		}
-		if ( ImGui::SliderInt( "Selected Road", &selected_road, -1, ( int )road_segments.size() - 1 ) ) {
-			selected_marker = -1;
-			tmp_select_road( selected_road );
-		}
-		if ( selected_road != -1 ) {
-			if ( ImGui::DragFloat( "Road left", &road_segments[ selected_road ].tmp_left, 0.05f ) ) {
-				tmp_bezier_line = tmp_generate_road_at_res( tmp_road_lowres );
-			}
-			if ( ImGui::DragFloat( "Road right", &road_segments[ selected_road ].tmp_right, 0.05f ) ) {
-				tmp_bezier_line = tmp_generate_road_at_res( tmp_road_lowres );
-			}
-		}
-		ImGui::End();
-	}
 
+		if ( edit_index != -1 ) {
+			lane_edited = edit_index;
+			ImGui::OpenPopup( "Edit Lane" );
+		}
+
+		bool is_modal_open = true;
+
+		if ( ImGui::BeginPopupModal( "Edit Lane", &is_modal_open, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+			if ( lane_edited >= 0 && lane_edited < static_cast< int >( lanes.size() ) ) {
+				Lane& lane = lanes[ lane_edited ];
+
+				char lane_name[ 16 ];
+				std::snprintf( lane_name, sizeof( lane_name ), "%s", lane.name.c_str() );
+
+				if ( ImGui::InputText( "Name", lane_name, sizeof( lane_name ) ) ) {
+					dirty = true;
+					lane.name = lane_name;
+				}
+
+				int type = static_cast< int >( lane.type );
+				if ( ImGui::Combo( "Type", &type, Lane_type_strings, 4 ) ) {
+					lane.type = static_cast< Lane_type >( type );
+					dirty = true;
+				}
+
+				if ( ImGui::SliderFloat( "Width", &lane.width, 0.5f, 3.f, "%.1f", ImGuiSliderFlags_AlwaysClamp ) ) {
+					dirty = true;
+				}
+			} else {
+				ImGui::CloseCurrentPopup();	
+			}
+
+			ImGui::Separator();
+
+			if ( ImGui::Button( "Close" ) ) {
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::EndPopup();
+		} else {
+			lane_edited = -1;
+		}
+
+		if ( dirty ) {
+			// notify for road regeneration
+		}
+	}
 }
 #pragma endregion
 
