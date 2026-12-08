@@ -467,7 +467,9 @@ void Road::regenerate_road( const float& resolution ) {
 
 void Road::extend_segment( bool from_front ) {
 	if ( from_front ) {
-		
+		glm::vec2 diff = start_point - bezier_segments[ 0 ].start_handle;
+		bezier_segments.insert( bezier_segments.begin(), Bezier_segment( start_point + diff * 2.f, start_point + diff * 1.f, start_point ) );
+		start_point = start_point + diff * 3.f;
 	} else {
 		const int segment_size = segment_count();
 		if ( segment_size == 0 ) {

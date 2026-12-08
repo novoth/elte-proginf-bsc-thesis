@@ -84,7 +84,7 @@ struct Marker {
 		notify_id = 0;
 
 		if ( to_update != nullptr ) {
-			set_base_pos( *to_update );
+			set_base_pos( *to_update, false );
 		}
 	}
 
