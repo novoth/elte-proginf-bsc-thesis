@@ -18,6 +18,8 @@
 
 typedef std::uint8_t marker_id;
 
+class Road;
+
 struct Vertex {
 	glm::vec3 pos;
 	glm::vec3 normal;
@@ -67,12 +69,18 @@ struct Ray_intersection {
 };
 
 struct Marker_moved_arg {
+	Road& road_connection;
 	marker_id id;
 	glm::vec2 delta;
+
+	Marker_moved_arg( Road& in_road_connection, const marker_id& in_id, const glm::vec2& in_delta ) : road_connection( in_road_connection ) {
+		id = in_id;
+		delta = in_delta;
+	}
 };
 
 struct Marker {
-	explicit Marker( glm::vec2* to_update = nullptr, std::function< void( Marker_moved_arg ) > notify_function = nullptr ) : update_pos( to_update ), notify_on_update( std::move( notify_function ) ) {
+	explicit Marker( Road& in_road_connection, glm::vec2* to_update = nullptr, std::function< void( Marker_moved_arg ) > notify_function = nullptr ) : update_pos( to_update ), notify_on_update( std::move( notify_function ) ), road_connection( in_road_connection ) {
 		notify_id = 0;
 
 		if ( to_update != nullptr ) {
@@ -92,7 +100,7 @@ struct Marker {
 			*update_pos = new_value;
 		}
 		if ( call_notify_function && notify_on_update != nullptr ) {
-			notify_on_update( Marker_moved_arg { notify_id, delta } );
+			notify_on_update( Marker_moved_arg( road_connection, get_id(), delta ) );
 		}
 	}
 
@@ -110,10 +118,6 @@ struct Marker {
 
 	glm::vec2 get_base_pos() { return base_pos; }
 
-	void set_notify_function( std::function< void( Marker_moved_arg ) > new_notify_function ) {
-		notify_on_update = new_notify_function;
-	}
-
 	void set_id( marker_id new_notify_id ) {
 		notify_id = new_notify_id;
 	}
@@ -121,8 +125,11 @@ struct Marker {
 	marker_id get_id() {
 		return notify_id;
 	}
-		
+	
+	Road& get_road_connection() { return road_connection; }
+
 private:
+	Road& road_connection;
 	marker_id notify_id;
 
 	glm::vec2 offset = glm::vec2( 0.f, 0.f );
@@ -251,6 +258,16 @@ public:
 	static bool do_overlap( const AABB& a, const AABB& b ) {
 		return a.x_min <= b.x_max && a.x_max >= b.x_min && a.y_min <= b.y_max && a.y_max >= b.y_min;
 	}
+
+	bool is_included( const glm::vec2& point ) {
+		return x_min <= point.x && x_max >= point.x && y_min <= point.y && y_max >= point.y;
+	}
+
+	bool is_y0_projection_included( const glm::vec3& point ) {
+		return is_included( glm::vec2( point.x, point.z ) );
+	}
+	
+	bool is_valid() { return init; }
 
 	glm::vec2 x_min_y_min() { return glm::vec2( x_min, y_min ); }
 	glm::vec2 x_min_y_max() { return glm::vec2( x_min, y_max ); }

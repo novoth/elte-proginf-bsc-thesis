@@ -7,7 +7,6 @@ Road::Road( int in_id ) {
 }
 
 Road::~Road() {
-
 }
 
 glm::vec2 Road::sample_bezier_auto_segment( const float t ) {
@@ -94,23 +93,137 @@ glm::vec2 Road::sample_bezier_derivative_auto( const int& derivative, const floa
 	}
 }
 
-std::vector<Marker> Road::get_road_markers() {
+void Road::marker_moved_callback( Marker_moved_arg arg ) {
+	unsigned int segment_id = 0;
+	unsigned int point_id = 0;
+	
+	read_marker_id( arg.id, segment_id, point_id );
+	
+	switch ( point_id ) {
+	// start point
+	case 0:
+		{
+			marker_id affected_marker_id = fill_marker_id( 0, 1 );
+	
+			for ( Marker& marker : road_export.markers ) {
+				if ( marker.get_id() == affected_marker_id ) {
+					marker.set_base_pos( marker.get_base_pos() + arg.delta, false );
+	
+					break;
+				}
+			}
+		}
+	
+		break;
+	// start handle
+	case 1:
+		if ( segment_id != 0 ) {
+			marker_id affected_marker_id = fill_marker_id( segment_id - 1, 2 );
+			marker_id pivot_marker_id = fill_marker_id( segment_id - 1, 3 );
+				
+			glm::vec2 moved_marker_pos( 0.f, 0.f );
+			glm::vec2 pivot_pos( 0.f, 0.f );
+	
+			for ( Marker& marker : road_export.markers ) {
+				if ( marker.get_id() == pivot_marker_id ) {
+					pivot_pos = marker.get_base_pos();
+				} else if ( marker.get_id() == arg.id ) {
+					moved_marker_pos = marker.get_base_pos();
+				}
+			}
+	
+			for ( Marker& marker : road_export.markers ) {
+				if ( marker.get_id() == affected_marker_id ) {
+					glm::vec2 other_handle_diff = ( marker.get_base_pos() - pivot_pos );
+	
+					glm::vec2 diff = glm::normalize( pivot_pos - moved_marker_pos );
+					marker.set_base_pos( pivot_pos + diff * glm::length( pivot_pos - moved_marker_pos ), false );
+	
+					break;
+				}
+			}
+		}
+	
+		break;
+	// end handle
+	case 2:
+		{	
+			marker_id affected_marker_id;
+			try {
+				affected_marker_id = fill_marker_id( segment_id + 1, 1 );
+			} catch ( std::exception ) {
+				break;
+			}
+			marker_id pivot_marker_id = fill_marker_id( segment_id, 3 );
+	
+			glm::vec2 moved_marker_pos( 0.f, 0.f );
+			glm::vec2 pivot_pos( 0.f, 0.f );
+	
+			for ( Marker& marker : road_export.markers ) {
+				if ( marker.get_id() == pivot_marker_id ) {
+					pivot_pos = marker.get_base_pos();
+				} else if ( marker.get_id() == arg.id ) {
+					moved_marker_pos = marker.get_base_pos();
+				}
+			}
+	
+			for ( Marker& marker : road_export.markers ) {
+				if ( marker.get_id() == affected_marker_id ) {
+					glm::vec2 other_handle_diff = ( marker.get_base_pos() - pivot_pos );
+	
+					glm::vec2 diff = glm::normalize( pivot_pos - moved_marker_pos );
+					marker.set_base_pos( pivot_pos + diff * glm::length( pivot_pos - moved_marker_pos ), false );
+
+					break;
+				}
+			}
+		}
+	
+		break;
+	// end point
+	case 3:
+		{
+			marker_id prev_marker_id = fill_marker_id( segment_id, 2 );
+			marker_id next_marker_id;
+	
+			try {
+				next_marker_id = fill_marker_id( segment_id + 1, 1 );
+			} catch ( std::exception ) {
+				break;
+			}
+	
+			for ( Marker& marker : road_export.markers ) {
+				if ( marker.get_id() == prev_marker_id || marker.get_id() == next_marker_id ) {
+					marker.set_base_pos( marker.get_base_pos() + arg.delta, false );
+				}
+			}
+		}
+	
+		break;
+	default:
+		break;
+	}
+	
+	regenerate_road( 0.2f );
+}
+
+std::vector< Marker > Road::get_road_markers() {
 	std::vector<Marker> return_markers = {};
 
-	Marker start_m( &start_point );
+	Marker start_m( *this, &start_point, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 	start_m.set_id( fill_marker_id( 0, 0 ) );
 	return_markers.push_back( start_m );
 
 	for ( int i = 0; i < bezier_segments.size(); ++i ) {
-		Marker start_handle_m( &bezier_segments[ i ].start_handle );
+		Marker start_handle_m( *this, &bezier_segments[ i ].start_handle, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		start_handle_m.set_id( fill_marker_id( i, 1 ) );
 		return_markers.push_back(start_handle_m);
 
-		Marker end_handle_m( &bezier_segments[ i ].end_handle );
+		Marker end_handle_m( *this, &bezier_segments[ i ].end_handle, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		end_handle_m.set_id( fill_marker_id( i, 2 ) );
 		return_markers.push_back(end_handle_m);
 
-		Marker end_point_m( &bezier_segments[ i ].end_point );
+		Marker end_point_m( *this, &bezier_segments[ i ].end_point, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		end_point_m.set_id( fill_marker_id( i, 3 ) );
 		return_markers.push_back(end_point_m);
 	}
@@ -118,24 +231,10 @@ std::vector<Marker> Road::get_road_markers() {
 	return return_markers;
 }
 
-void Road::add_segment( Bezier_segment new_segment ) {
-	if ( bezier_segments.size() < 64 ) {
-		bezier_segments.push_back( new_segment );
-	}
-}
-
 void Road::set_position( const int segment_idx, const int point_inside_segment, const glm::vec2 new_pos ) {
 	if ( segment_idx == -1 ) {
 		start_point = new_pos;
 	}
-}
-
-void Road::remove_segment( const int& segment_idx ) {
-	if ( segment_idx < 1 || segment_idx >= segment_count() ) {
-		return;
-	}
-
-	bezier_segments.erase( bezier_segments.begin() + segment_idx ); 
 }
 
 void Road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector< Vertex >& vertices, const glm::vec2& point_a, const glm::vec2& point_b, const glm::vec2& point_c, const glm::vec2& point_d, const glm::vec3& color ) {
@@ -184,8 +283,20 @@ void Road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector
 }
 
 Mesh Road::generate_road_mesh( const float& d_t ) {
+	Mesh ret_mesh = {};
+	if ( segment_count() < 1 ) {
+		return ret_mesh;
+	}
+
+	stored_uv = glm::vec2( 0.f, 0.f );
+	if ( a ) {
+		stored_uv.x = 1.f;
+	}
+	if ( b ) {
+		stored_uv.y = 1.f;
+	}
+
 	aabb.invalidate();
-	Mesh ret_mesh;
 
 	if ( tmp_left + tmp_right < 0.01f ) {
 		return ret_mesh;
@@ -313,7 +424,7 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 		for ( const Road_point& p : road_points ) {
 			Vertex right;
 			right.pos = vec2_to_vec3_y0( right_points[ i ] );
-			right.uv = glm::vec2( 0.0f, 0.0f );
+			right.uv = stored_uv;
 			right.normal = glm::vec3( 1.f, 0.f, 1.f );
 			if ( !p.allowed ) {
 				right.uv = glm::vec2( -1.0f, 0.0f );
@@ -322,7 +433,7 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 
 			Vertex left;
 			left.pos = vec2_to_vec3_y0( left_points[ i ] );
-			left.uv = glm::vec2( 0.0f, 0.0f );
+			left.uv = stored_uv;
 			left.normal = glm::vec3( 1.f, 0.f, 1.f );
 			if ( !p.allowed ) {
 				left.uv = glm::vec2( -1.0f, 0.0f );
@@ -338,4 +449,57 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 	ret_mesh.indices = indices;
 
 	return ret_mesh;
+}
+
+void Road::regenerate_markers() {
+	if ( deselect_marker_callback != nullptr ) {
+		deselect_marker_callback();
+	}
+	road_export.markers = get_road_markers();
+}
+
+void Road::regenerate_road( const float& resolution ) {
+	clean_ogl_obj( road_export.road_gpu );
+	road_export.road_mesh = generate_road_mesh( resolution );
+	
+	road_export.road_gpu = create_obj_from_mesh( road_export.road_mesh );
+}
+
+void Road::extend_segment( bool from_front ) {
+	if ( from_front ) {
+		
+	} else {
+		const int segment_size = segment_count();
+		if ( segment_size == 0 ) {
+			const glm::vec2 extend_dir( 5.f, 0.f );
+			Bezier_segment new_segment = Bezier_segment( start_point + extend_dir, start_point + extend_dir * 2.f, start_point + extend_dir * 3.f );
+
+			bezier_segments.push_back( new_segment );
+		} else if ( static_cast< int >( bezier_segments.size() ) < 64 ) {
+			const glm::vec2 old_end_point = bezier_segments.back().end_point;
+			glm::vec2 extend_dir = old_end_point - bezier_segments.back().end_handle;
+			Bezier_segment new_segment = Bezier_segment( old_end_point + extend_dir, old_end_point + extend_dir * 2.f, old_end_point + extend_dir * 3.f );
+
+			bezier_segments.push_back( new_segment );
+		}
+	}
+
+	regenerate_road();
+	regenerate_markers();
+}
+
+void Road::remove_segment( bool from_front ) {
+	if ( segment_count() <= 1 ) {
+		return;
+	}
+
+	if ( from_front ) {
+		start_point = bezier_segments[ 0 ].end_point;
+		bezier_segments.erase( bezier_segments.begin() );
+	} else {
+		bezier_segments.erase( bezier_segments.end() - 1 );
+	}
+
+	regenerate_road();
+	regenerate_markers();
 }

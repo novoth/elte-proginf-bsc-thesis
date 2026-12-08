@@ -75,7 +75,7 @@ void Camera::update( float dt ) {
 
 	glm::vec3 new_look_at = look_at + d_pos;
 	new_look_at.y = 0.f;
-	
+
 	set_view( new_pos, world_up, new_look_at );
 
 	topdown = v >= PI - 0.1f;
