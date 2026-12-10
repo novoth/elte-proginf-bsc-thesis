@@ -191,7 +191,7 @@ bool ray_hit_plane( const Ray ray, const glm::vec3 plane_point, const glm::vec3 
 	return x.x >= 0;
 }
 
-bool ray_hit_ground_plane( const Ray ray, glm::vec2& position ) {
+bool ray_hit_ground_plane( const Ray& ray, glm::vec2& position ) {
 	glm::vec3 plane_point( 0.f, 0.f, 0.f );
 	glm::vec3 plane_u( 1.f, 0.f, 0.f );
 	glm::vec3 plane_v( 0.f, 0.f, 1.f );
@@ -356,7 +356,7 @@ int safe_index_vector( const std::vector< T >& vector, int idx ) {
 	return idx;
 }
 
-std::vector< GLuint > triangulate_road( const int& left_point_count ) {
+std::vector< GLuint > triangulate_road( const int& left_point_count, const int& offset ) {
 	// first is right, then left
 	std::vector< GLuint > ret_vector = {};
 
@@ -364,13 +364,13 @@ std::vector< GLuint > triangulate_road( const int& left_point_count ) {
 		// 2i -> right point of pair
 		// 2i + 1 -> left point of pair
 
-		ret_vector.push_back( static_cast< GLuint >( 2 * ( i - 1 ) ) );
-		ret_vector.push_back( static_cast< GLuint >( 2 * ( i ) ) );
-		ret_vector.push_back( static_cast< GLuint >( 2 * ( i - 1 ) + 1 ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i - 1 ) ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i - 1 ) + 1 ) );
 
-		ret_vector.push_back( static_cast< GLuint >( 2 * ( i - 1 ) + 1 ) );
-		ret_vector.push_back( static_cast< GLuint >( 2 * ( i ) ) );
-		ret_vector.push_back( static_cast< GLuint >( 2 * ( i ) + 1 ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i - 1 ) + 1 ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) + 1 ) );
 	}
 
 	return ret_vector;

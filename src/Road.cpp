@@ -288,17 +288,15 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 		return ret_mesh;
 	}
 
-	stored_uv = glm::vec2( 0.f, 0.f );
-	if ( a ) {
-		stored_uv.x = 1.f;
-	}
-	if ( b ) {
-		stored_uv.y = 1.f;
-	}
+	regenerate_local_merged_lanes();
+
+	float width = get_width();
+	left_width = + left_offset;
+	right_width = width - left_offset;
 
 	aabb.invalidate();
 
-	if ( tmp_left + tmp_right < 0.01f ) {
+	if ( left_width + right_width < 0.01f ) {
 		return ret_mesh;
 	}
 
@@ -318,15 +316,16 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 		Road_point p;
 		p.pos = sample_bezier_auto_segment( t );
 		p.forward = glm::normalize( sample_bezier_derivative_auto( 1, t ) );
+		p.right = rot_right( p.forward );
 		p.signed_curve_radius = sample_curvature_auto_segment( t );
 		p.t_sample = t;
-		p.allowed = !( ( p.signed_curve_radius > 0.0f && tmp_right > p.signed_curve_radius ) || ( p.signed_curve_radius < 0.0f && tmp_left > -p.signed_curve_radius ) );
+		p.allowed = !( ( p.signed_curve_radius > 0.0f && right_width > p.signed_curve_radius ) || ( p.signed_curve_radius < 0.0f && left_width > -p.signed_curve_radius ) );
 		if ( !found_problems && !p.allowed ) {
 			found_problems = true;
 		}
 
-		glm::vec2 new_right = p.pos - tmp_right * rot_right( p.forward );
-		glm::vec2 new_left = p.pos + tmp_left * rot_right( p.forward );
+		glm::vec2 new_left = p.pos - right_width * p.right;
+		glm::vec2 new_right = p.pos + left_width * p.right;
 
 		right_points.push_back( new_right );
 		left_points.push_back( new_left );
@@ -420,29 +419,54 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 		
 		ret_mesh.is_lines = true;
 	} else {
-		int i = 0;
-		for ( const Road_point& p : road_points ) {
-			Vertex right;
-			right.pos = vec2_to_vec3_y0( right_points[ i ] );
-			right.uv = stored_uv;
-			right.normal = glm::vec3( 1.f, 0.f, 1.f );
-			if ( !p.allowed ) {
-				right.uv = glm::vec2( -1.0f, 0.0f );
+		stored_uv = glm::vec2( -1.f, -1.f );
+		float cummulative_width = 0.f;
+		int lane_indices_offset = 0;
+		for ( const Lane& merged_lane : local_merged_lanes ) {
+			switch ( merged_lane.type ) {
+				case Lane_type::ROAD:
+					stored_uv = glm::vec2( 0.f, 0.f );
+					break;
+				case Lane_type::PAVEMENT:
+					stored_uv = glm::vec2( 1.f, 0.f );
+					break;
+				case Lane_type::BIKE:
+					stored_uv = glm::vec2( 0.f, 1.f );
+					break;
+				case Lane_type::GRASS:
+					stored_uv = glm::vec2( 1.f, 1.f );
+					break;
 			}
-			vertices.push_back( right );
 
-			Vertex left;
-			left.pos = vec2_to_vec3_y0( left_points[ i ] );
-			left.uv = stored_uv;
-			left.normal = glm::vec3( 1.f, 0.f, 1.f );
-			if ( !p.allowed ) {
-				left.uv = glm::vec2( -1.0f, 0.0f );
+			int i = 0;
+			for ( const Road_point& p : road_points ) {
+				Vertex right;
+				right.pos = vec2_to_vec3_y0( left_points[ i ] + cummulative_width * p.right );
+				right.uv = stored_uv;
+				right.normal = glm::vec3( 1.f, 0.f, 1.f );
+				if ( !p.allowed ) {
+					right.uv = glm::vec2( -1.0f, 0.0f );
+				}
+				vertices.push_back( right );
+
+				Vertex left;
+				left.pos = vec2_to_vec3_y0( left_points[ i ] + ( cummulative_width + merged_lane.width ) * p.right );
+				left.uv = stored_uv;
+				left.normal = glm::vec3( 1.f, 0.f, 1.f );
+				if ( !p.allowed ) {
+					left.uv = glm::vec2( -1.0f, 0.0f );
+				}
+				vertices.push_back( left );
+
+				++i;
 			}
-			vertices.push_back( left );
 
-			++i;
+			std::vector< GLuint > current_merged_lane_indices = triangulate_road( static_cast< int >( road_points.size() ), lane_indices_offset );
+			indices.insert( indices.end(), current_merged_lane_indices.begin(), current_merged_lane_indices.end() );
+
+			cummulative_width += merged_lane.width;
+			lane_indices_offset = vertices.size();
 		}
-		indices = triangulate_road( static_cast< int >( road_points.size() ) );
 	}
 
 	ret_mesh.vertices = vertices;
@@ -504,4 +528,83 @@ void Road::remove_segment( bool from_front ) {
 
 	regenerate_road();
 	regenerate_markers();
+}
+
+float Road::get_width() const {
+	float sum = 0.f;
+
+	for ( const Lane& lane : lanes ) {
+		sum += lane.width;
+	}
+
+	return sum;
+}
+
+void Road::regenerate_local_merged_lanes() {
+	local_merged_lanes.clear();
+
+	if ( lanes.empty() ) {
+		throw std::exception( "Lanes list should never be empty..." );
+	}
+
+	Lane_type current_type = GRASS;
+	float current_width = 0.f;
+	for ( Lane& lane : lanes ) {
+		if ( current_width == 0.f ) {
+			current_type = lane.type;
+		}
+
+		if ( current_type != lane.type ) {
+			std::stringstream ss;
+			ss << "Gen #" << local_merged_lanes.size();
+			local_merged_lanes.push_back( Lane( ss.str().c_str(), current_type, current_width ) );
+
+			current_type = lane.type;
+			current_width = lane.width;
+		} else {
+			current_width += lane.width;
+		}
+	}
+	std::stringstream ss;
+	ss << "Gen #" << local_merged_lanes.size();
+	local_merged_lanes.push_back( Lane( ss.str().c_str(), current_type, current_width ) );
+
+	offset_setting_changed();
+}
+
+void Road::offset_setting_changed() {
+	const int max_offset_setting = get_offset_setting_option_count();
+	if ( offset_setting < 0 ) {
+		offset_setting = 0;
+	} else if ( offset_setting > max_offset_setting ) {
+		offset_setting = max_offset_setting;
+	}
+
+	if ( offset_setting == 0 ) {
+		left_offset = get_width();
+		return;
+	}
+
+	const int which_lane = ( offset_setting - 1 ) / 2;
+	const int lane_middle_or_end = offset_setting % 2;
+	int i = 0;
+	float cummulative_width = 0.f;
+	for ( Lane& lane : lanes ) {
+		if ( i == which_lane ) {
+			if ( lane_middle_or_end == 1 ) {
+				cummulative_width += lane.width / 2.f;
+			} else {
+				cummulative_width += lane.width;
+			}
+
+			left_offset = get_width() - cummulative_width;
+			return;
+		} else {
+			cummulative_width += lane.width;
+		}
+
+		++i;
+	}
+
+	throw std::exception( "How did we get here?" );
 }

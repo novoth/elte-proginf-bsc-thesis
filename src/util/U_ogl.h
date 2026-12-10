@@ -143,6 +143,7 @@ private:
 struct Road_point {
 	glm::vec2 pos;
 	glm::vec2 forward;
+	glm::vec2 right;
 	float signed_curve_radius;
 	float t_sample;
 	bool allowed = true;
@@ -341,7 +342,7 @@ bool is_convex_triangle( const glm::vec2& prev, const glm::vec2& current, const 
 template <typename T>
 int safe_index_vector( const std::vector< T >& vector, int idx );
 bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& point );
-std::vector< GLuint > triangulate_road( const int& left_point_count );
+std::vector< GLuint > triangulate_road( const int& left_point_count, const int& offset = 0 );
 glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec );
 std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max = 10 );
 glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b );

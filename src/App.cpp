@@ -125,8 +125,11 @@ bool App::init() {
 	road_segments.push_back( road );
 	selected_road = 0;
 
-	road_segments[ 0 ].regenerate_road();
-	road_segments[ 0 ].regenerate_markers();
+	road_segments[ selected_road ].regenerate_local_merged_lanes();
+	road_segments[ selected_road ].offset_setting = 0;
+	road_segments[ selected_road ].offset_setting_changed();
+	road_segments[ selected_road ].regenerate_road();
+	road_segments[ selected_road ].regenerate_markers();
 
 	tmp_select_road( selected_road );
 
@@ -406,11 +409,18 @@ void App::render_info_window() {
 		tmp_select_road( selected_road );
 	}
 	if ( selected_road != -1 && ImGui::CollapsingHeader( "Road" ) ) {
-		ImGui::Checkbox( "Markers Shown", &road_segments[ selected_road ].markers_shown );
-		ImGui::Checkbox( "X", &road_segments[ selected_road ].a );
+		Road& road = road_segments[ selected_road ];
+		ImGui::Checkbox( "Markers Shown", &road.markers_shown );
+
 		ImGui::SameLine();
-		ImGui::Checkbox( "Y", &road_segments[ selected_road ].b );
-		ImGui::SeparatorText( "Edit Road" );
+		if ( ImGui::Button( "Regenerate" ) ) {
+			road_segments[ selected_road ].regenerate_road();
+		}
+
+		if ( ImGui::SliderInt( "Road Offset Setting", &road.offset_setting, 0, road.get_offset_setting_option_count() ) ) {
+			road.offset_setting_changed();
+			road.regenerate_road( tmp_road_lowres );
+		}
 
 		App::render_selected_road_lane_editor_gui();
 	}
@@ -529,19 +539,13 @@ void App::render_selected_road_lane_editor_gui() {
 				ImGui::CloseCurrentPopup();	
 			}
 
-			ImGui::Separator();
-
-			if ( ImGui::Button( "Close" ) ) {
-				ImGui::CloseCurrentPopup();
-			}
-
 			ImGui::EndPopup();
 		} else {
 			lane_edited = -1;
 		}
 
 		if ( dirty ) {
-			// notify for road regeneration
+			road_segments[ selected_road ].regenerate_road( tmp_road_lowres );
 		}
 	}
 }
@@ -617,7 +621,7 @@ void App::mouse_down( const SDL_MouseButtonEvent& event ) {
 }
 
 void App::mouse_up( const SDL_MouseButtonEvent& event ) {
-	if ( selected_road != -1 ) {
+	if ( selected_road != -1 && selected_marker != nullptr && road_segments[ selected_road ].get_id() == selected_marker->get_road_connection().get_id() ) {
 		road_segments[ selected_road ].regenerate_road();
 	}
 	mouse_dragging = false;

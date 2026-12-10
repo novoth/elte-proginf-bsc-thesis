@@ -27,6 +27,8 @@ struct Lane {
 		type = ROAD;
 		width = 1.f;
 	}
+
+	Lane( std::string in_name, Lane_type in_type, float in_width ) : name( in_name ), type( in_type ), width( in_width ) {}
 };
 
 struct Bezier_segment {
@@ -64,12 +66,11 @@ public:
 
 	int segment_count() const { return ( int )bezier_segments.size(); };
 
-	int get_id() { return id; }
+	int get_id() const { return id; }
+
+	float get_width() const;
 
 	Mesh generate_road_mesh( const float& d_t );
-
-	float tmp_left = 2.f;
-	float tmp_right = 1.f;
 
 	std::vector< Lane > lanes = {};
 
@@ -82,14 +83,23 @@ public:
 
 	void regenerate_markers();
 	void regenerate_road( const float& resolution = 0.01f );
+	void regenerate_local_merged_lanes();
+
+	int get_offset_setting_option_count() const { return 2 * static_cast< int >( lanes.size() ); }
+	void offset_setting_changed();
 
 	std::function< void() > deselect_marker_callback = nullptr;
 
-	bool a = false;
-	bool b = false;
+
+	int offset_setting = 0;
+	float left_width = 0.f;
+	float right_width = 0.f;
 private:
+	float left_offset = 0.f;
 
 	glm::vec2 stored_uv = glm::vec2( 0.f, 0.f );
+
+	std::vector< Lane > local_merged_lanes = {};
 
 	int id;
 	AABB aabb;
