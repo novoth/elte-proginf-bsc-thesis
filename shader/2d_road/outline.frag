@@ -7,7 +7,7 @@ in vec2 tex_coords;
 out vec4 final_color;
 
 void main() {
-	final_color = texture( used_texture, vec2( ( tex_coords.x - 0.5 ) * 0.85 + 0.5, ( tex_coords.y - 0.5 ) * 0.85 + 0.5 ) );
+	final_color = texture( used_texture, tex_coords );
 
 	if ( final_color.a < 0.5 ) {
 		discard;

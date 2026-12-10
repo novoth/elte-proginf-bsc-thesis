@@ -5,15 +5,15 @@
 #include <math.h>
 #include <SDL3/SDL_events.h>
 
-#include "U_ogl.h"
+#include "u_ogl.h"
 
-class App;
+class app;
 
-class Camera
+class camera
 {
 public:
-	Camera( App *app );
-	~Camera();
+	camera( app *in_app );
+	~camera();
 
 	inline glm::vec3 get_pos() const { return pos; }
 	inline glm::vec3 get_world_up() const { return world_up; }
@@ -41,7 +41,7 @@ public:
 	void mouse_move( const SDL_MouseMotionEvent& event );
 	void mouse_scroll( const SDL_MouseWheelEvent& event );
 
-	Ray get_ray_through_pixel( const glm::vec2 pixel, const glm::vec2 window_size );
+	ray get_ray_through_pixel( const glm::vec2 pixel, const glm::vec2 window_size );
 	
 	float sens = 100.f;
 	float speed = 1.f;
@@ -51,7 +51,7 @@ public:
 
 	bool topdown = false;
 private:
-	App *app;
+	app *saved_app;
 
 	glm::vec3 pos;
 	glm::vec3 world_up;

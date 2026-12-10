@@ -19,22 +19,22 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="src\Road.cpp" />
-    <ClCompile Include="src\util\Camera.cpp" />
-    <ClCompile Include="src\App.cpp" />
+    <ClCompile Include="src\road.cpp" />
+    <ClCompile Include="src\util\camera.cpp" />
+    <ClCompile Include="src\app.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\util\SDL_GLDebugMessageCallback.cpp" />
-    <ClCompile Include="src\util\U_ogl.cpp" />
+    <ClCompile Include="src\util\u_ogl.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="exit_codes.txt" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\Road.h" />
-    <ClInclude Include="src\util\Camera.h" />
-    <ClInclude Include="src\App.h" />
+    <ClInclude Include="src\road.h" />
+    <ClInclude Include="src\util\camera.h" />
+    <ClInclude Include="src\app.h" />
     <ClInclude Include="src\util\SDL_GLDebugMessageCallback.h" />
-    <ClInclude Include="src\util\U_ogl.h" />
+    <ClInclude Include="src\util\u_ogl.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="shader\2d_road\non_lit_ground_sdr_with_local_textures.frag" />

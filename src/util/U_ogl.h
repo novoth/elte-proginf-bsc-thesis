@@ -18,21 +18,21 @@
 
 typedef std::uint8_t marker_id;
 
-class Road;
+class road;
 
-struct Vertex {
+struct vertex {
 	glm::vec3 pos;
 	glm::vec3 normal;
 	glm::vec2 uv;
 };
 
-struct Mesh {
-	std::vector<Vertex> vertices;
+struct mesh {
+	std::vector<vertex> vertices;
 	std::vector<GLuint> indices;
 	bool is_lines = false;
 };
 
-struct OGL_obj {
+struct ogl_obj {
 	GLuint vbo_id = 0;
 	GLuint ibo_id = 0;
 	GLuint vao_id = 0;
@@ -40,7 +40,7 @@ struct OGL_obj {
 	bool is_lines = false;
 };
 
-struct Img {
+struct img {
 	std::vector<glm::u8vec4> pixel_data;
 	unsigned int width = 0;
 	unsigned int height = 0;
@@ -58,30 +58,30 @@ struct Img {
 	}
 };
 
-struct Ray {
+struct ray {
 	glm::vec3 origin;
 	glm::vec3 direction;
 };
 
-struct Ray_intersection {
+struct ray_intersection {
 	float t;
 	float u;
 	float v;
 };
 
-struct Marker_moved_arg {
-	Road* road_connection;
+struct marker_moved_arg {
+	road* road_connection;
 	marker_id id;
 	glm::vec2 delta;
 
-	Marker_moved_arg( Road* in_road_connection, const marker_id& in_id, const glm::vec2& in_delta ) : road_connection( in_road_connection ) {
+	marker_moved_arg( road* in_road_connection, const marker_id& in_id, const glm::vec2& in_delta ) : road_connection( in_road_connection ) {
 		id = in_id;
 		delta = in_delta;
 	}
 };
 
-struct Marker {
-	explicit Marker( Road* in_road_connection = nullptr, glm::vec2* to_update = nullptr, std::function< void( Marker_moved_arg ) > notify_function = nullptr ) : update_pos( to_update ), notify_on_update( std::move( notify_function ) ), road_connection( in_road_connection ) {
+struct marker {
+	explicit marker( road* in_road_connection = nullptr, glm::vec2* to_update = nullptr, std::function< void( marker_moved_arg ) > notify_function = nullptr ) : update_pos( to_update ), notify_on_update( std::move( notify_function ) ), road_connection( in_road_connection ) {
 		notify_id = 0;
 
 		if ( to_update ) {
@@ -101,7 +101,7 @@ struct Marker {
 			*update_pos = new_value;
 		}
 		if ( call_notify_function && notify_on_update ) {
-			notify_on_update( Marker_moved_arg( road_connection, get_id(), delta ) );
+			notify_on_update( marker_moved_arg( road_connection, get_id(), delta ) );
 		}
 	}
 
@@ -127,10 +127,10 @@ struct Marker {
 		return notify_id;
 	}
 	
-	Road* get_road_connection() { return road_connection; }
+	road* get_road_connection() { return road_connection; }
 
 private:
-	Road* road_connection;
+	road* road_connection;
 	marker_id notify_id;
 
 	glm::vec2 offset = glm::vec2( 0.f, 0.f );
@@ -138,10 +138,10 @@ private:
 	glm::vec2 ground_pos = glm::vec2( 0.f, 0.f );
 	glm::vec2 *update_pos = nullptr;
 
-	std::function< void( Marker_moved_arg ) > notify_on_update;
+	std::function< void( marker_moved_arg ) > notify_on_update;
 };
 
-struct Road_point {
+struct road_point {
 	glm::vec2 pos;
 	glm::vec2 forward;
 	glm::vec2 right;
@@ -150,12 +150,12 @@ struct Road_point {
 	bool allowed = true;
 };
 
-struct Vec_pair {
+struct vec_pair {
 	glm::vec2 start;
 	glm::vec2 end;
 	int id;
 
-	Vec_pair( int in_id, glm::vec2 in_a, glm::vec2 in_b ) {
+	vec_pair( int in_id, glm::vec2 in_a, glm::vec2 in_b ) {
 		if ( in_a.x <= in_b.x ) {
 			start = in_a;
 			end = in_b;
@@ -168,7 +168,7 @@ struct Vec_pair {
 	}
 };
 
-class AABB {
+class axis_aligned_bounding_box {
 	float x_min = 0;
 	float x_max = 0;
 
@@ -194,11 +194,11 @@ class AABB {
 	}
 
 public:
-	AABB() {
+	axis_aligned_bounding_box() {
 		init = false;
 	}
 
-	AABB( const float& in_x_min, const float& in_y_min, const float& in_x_max, const float& in_y_max ) {
+	axis_aligned_bounding_box( const float& in_x_min, const float& in_y_min, const float& in_x_max, const float& in_y_max ) {
 		reinit( in_x_min, in_y_min, in_x_max, in_y_max );
 	}
 
@@ -215,30 +215,30 @@ public:
 	}
 
 	void set_x_min( float in_value ) {
-		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); }
 		x_min = in_value;
 		swap_x();
 	}
 	void set_x_max( float in_value ) {
-		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); }
 		x_max = in_value;
 		swap_x();
 	}
 	void set_y_min( float in_value ) {
-		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); }
 		y_min = in_value;
 		swap_y();
 	}
 	void set_y_max( float in_value ) {
-		if ( !init ) { throw std::exception( "AABB not yet initialized." ); }
+		if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); }
 		y_max = in_value;
 		swap_y();
 	}
 
-	float get_x_min() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); } return x_min; }
-	float get_x_max() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); } return x_max; }
-	float get_y_min() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); } return y_min; }
-	float get_y_max() { if ( !init ) { throw std::exception( "AABB not yet initialized." ); }return y_max; }
+	float get_x_min() { if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); } return x_min; }
+	float get_x_max() { if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); } return x_max; }
+	float get_y_min() { if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); } return y_min; }
+	float get_y_max() { if ( !init ) { throw std::exception( "axis_aligned_bounding_box not yet initialized." ); }return y_max; }
 
 	float get_size() { return ( x_max - x_min ) * ( y_max - y_min ); }
 
@@ -257,7 +257,7 @@ public:
 		}
 	}
 
-	static bool do_overlap( const AABB& a, const AABB& b ) {
+	static bool do_overlap( const axis_aligned_bounding_box& a, const axis_aligned_bounding_box& b ) {
 		return a.x_min <= b.x_max && a.x_max >= b.x_min && a.y_min <= b.y_max && a.y_max >= b.y_min;
 	}
 
@@ -277,9 +277,9 @@ public:
 	glm::vec2 x_max_y_max() { return glm::vec2( x_max, y_max ); }
 };
 
-#pragma region Vec_pair comparator structs
-struct Sort_by_start {
-	bool operator()( const Vec_pair* a, const Vec_pair* b ) const {
+#pragma region vec_pair comparator structs
+struct sort_by_start {
+	bool operator()( const vec_pair* a, const vec_pair* b ) const {
 		if ( a->start.x != b->start.x ) {
 			return a->start.x < b->start.x;
 		}
@@ -287,8 +287,8 @@ struct Sort_by_start {
 	}
 };
 
-struct Sort_by_end {
-	bool operator()( const Vec_pair* a, const Vec_pair* b ) const {
+struct sort_by_end {
+	bool operator()( const vec_pair* a, const vec_pair* b ) const {
 		if ( a->end.x != b->end.x ) {
 			return a->end.x < b->end.x;
 		}
@@ -298,7 +298,7 @@ struct Sort_by_end {
 #pragma endregion
 
 #pragma region key modifiers
-enum class Modifier : unsigned char {
+enum class modifier : unsigned char {
 	none = 0,
 	alt =	1 << 0,
 	ctrl =	1 << 1,
@@ -310,26 +310,26 @@ enum class Modifier : unsigned char {
 	ctrl_alt_shift = ctrl | alt | shift,
 };
 
-constexpr Modifier operator&( Modifier a, Modifier b );
-constexpr Modifier operator&( Modifier a, Modifier b );
-constexpr Modifier operator^( Modifier a, Modifier b );
-constexpr Modifier operator~( Modifier a );
-bool key_mod_used( Modifier current_mod, Modifier check );
-void key_mod_set( Modifier& current_mod, Modifier to_set );
-void key_mod_remove( Modifier& current_mod, Modifier to_remove );
-void key_mod_toggle( Modifier& current_mod, Modifier to_remove );
+constexpr modifier operator&( modifier a, modifier b );
+constexpr modifier operator&( modifier a, modifier b );
+constexpr modifier operator^( modifier a, modifier b );
+constexpr modifier operator~( modifier a );
+bool key_mod_used( modifier current_mod, modifier check );
+void key_mod_set( modifier& current_mod, modifier to_set );
+void key_mod_remove( modifier& current_mod, modifier to_remove );
+void key_mod_toggle( modifier& current_mod, modifier to_remove );
 #pragma endregion
 
 GLuint attach_shader( const GLuint program_id, GLenum shader_type, const std::filesystem::path& file_name );
 void link_program( const GLuint program_id );
-OGL_obj create_obj_from_mesh( const Mesh& mesh );
-void clean_ogl_obj( OGL_obj& ogl_obj );
+ogl_obj create_obj_from_mesh( const mesh& in_mesh );
+void clean_ogl_obj( ogl_obj& in_ogl_obj );
 GLint uniform_location( const GLchar* uniform_name );
-GLsizei mip_level_count( const Img& img );
-Img load_img_from_file( const std::filesystem::path& file_name );
+GLsizei mip_level_count( const img& in_img );
+img load_img_from_file( const std::filesystem::path& file_name );
 char orientation_char_from_camera_u( const float camera_u );
-bool ray_hit_plane( const Ray ray, const glm::vec3 plane_point, const glm::vec3 plane_u, const glm::vec3 plane_v, Ray_intersection& intersection );
-bool ray_hit_ground_plane( const Ray& ray, glm::vec2& position );
+bool ray_hit_plane( const ray& in_ray, const glm::vec3 plane_point, const glm::vec3 plane_u, const glm::vec3 plane_v, ray_intersection& intersection );
+bool ray_hit_ground_plane( const ray& in_ray, glm::vec2& position );
 glm::vec2 bezier( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 bezier_2der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
@@ -348,7 +348,7 @@ bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm:
 std::vector< GLuint > triangulate_road( const int& left_point_count, const int& offset = 0 );
 glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec );
 std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max = 10 );
-glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b );
+glm::vec2 get_intersection_t_u_from( const vec_pair& a, const vec_pair& b );
 float cross_2d( const glm::vec2& a, const glm::vec2& b );
 std::string vec3_to_string( const glm::vec3& vec );
 std::string vec2_to_string( const glm::vec2& vec );

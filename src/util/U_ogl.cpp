@@ -1,4 +1,4 @@
-#include "U_ogl.h"
+#include "u_ogl.h"
 
 GLuint attach_shader( const GLuint program_id, GLenum shader_type, const std::filesystem::path& file_name ) {
 	// load shader code
@@ -73,51 +73,51 @@ void link_program( const GLuint program_id ) {
 	}
 }
 
-OGL_obj create_obj_from_mesh( const Mesh& mesh ) {
-	OGL_obj gpu_obj = { 0 };
+ogl_obj create_obj_from_mesh( const mesh& in_mesh ) {
+	ogl_obj gpu_obj = { 0 };
 
 	glCreateBuffers( 1, &gpu_obj.vbo_id );
-	glNamedBufferData( gpu_obj.vbo_id, mesh.vertices.size() * sizeof(Vertex), mesh.vertices.data(), GL_STATIC_DRAW );
+	glNamedBufferData( gpu_obj.vbo_id, in_mesh.vertices.size() * sizeof(vertex), in_mesh.vertices.data(), GL_STATIC_DRAW );
 
 	glCreateBuffers( 1, &gpu_obj.ibo_id );
-	glNamedBufferData( gpu_obj.ibo_id, mesh.indices.size() * sizeof(GLuint), mesh.indices.data(), GL_STATIC_DRAW );
+	glNamedBufferData( gpu_obj.ibo_id, in_mesh.indices.size() * sizeof(GLuint), in_mesh.indices.data(), GL_STATIC_DRAW );
 
-	gpu_obj.count = static_cast<GLsizei>( mesh.indices.size() );
+	gpu_obj.count = static_cast<GLsizei>( in_mesh.indices.size() );
 
 	glCreateVertexArrays( 1, &gpu_obj.vao_id );
-	glVertexArrayVertexBuffer( gpu_obj.vao_id, 0, gpu_obj.vbo_id, 0, sizeof(Vertex) );
+	glVertexArrayVertexBuffer( gpu_obj.vao_id, 0, gpu_obj.vbo_id, 0, sizeof(vertex) );
 
-	// glVertexArrayAttribFormat( gpu_obj.vao_id, attrib_index, size (float count), type: GL_FLOAT, normalized: GL_FALSE, stride bytes: offsetof(Vertex, pos) );
-	// Vertex.pos
+	// glvertexArrayAttribFormat( gpu_obj.vao_id, attrib_index, size (float count), type: GL_FLOAT, normalized: GL_FALSE, stride bytes: offsetof(vertex, pos) );
+	// vertex.pos
 	glEnableVertexArrayAttrib( gpu_obj.vao_id, 0 );
 	glVertexArrayAttribBinding( gpu_obj.vao_id, 0, 0 );
-	glVertexArrayAttribFormat( gpu_obj.vao_id, 0, 3, GL_FALSE, GL_FALSE, offsetof(Vertex, pos) );
+	glVertexArrayAttribFormat( gpu_obj.vao_id, 0, 3, GL_FALSE, GL_FALSE, offsetof(vertex, pos) );
 
-	// Vertex.normal
+	// vertex.normal
 	glEnableVertexArrayAttrib( gpu_obj.vao_id, 1 );
 	glVertexArrayAttribBinding( gpu_obj.vao_id, 1, 0 );
-	glVertexArrayAttribFormat( gpu_obj.vao_id, 1, 3, GL_FLOAT, GL_FALSE, offsetof(Vertex, normal) );
+	glVertexArrayAttribFormat( gpu_obj.vao_id, 1, 3, GL_FLOAT, GL_FALSE, offsetof(vertex, normal) );
 
-	// Vertex.uv
+	// vertex.uv
 	glEnableVertexArrayAttrib( gpu_obj.vao_id, 2 );
 	glVertexArrayAttribBinding( gpu_obj.vao_id, 2, 0 );
-	glVertexArrayAttribFormat( gpu_obj.vao_id, 2, 2, GL_FLOAT, GL_FALSE, offsetof(Vertex, uv) );
+	glVertexArrayAttribFormat( gpu_obj.vao_id, 2, 2, GL_FLOAT, GL_FALSE, offsetof(vertex, uv) );
 
 
 	glVertexArrayElementBuffer( gpu_obj.vao_id, gpu_obj.ibo_id );
 
-	gpu_obj.is_lines = mesh.is_lines;
+	gpu_obj.is_lines = in_mesh.is_lines;
 
 	return gpu_obj;
 }
 
-void clean_ogl_obj( OGL_obj& ogl_obj ) {
-	glDeleteBuffers( 1, &ogl_obj.ibo_id );
-	glDeleteBuffers( 1, &ogl_obj.vbo_id );
-	glDeleteVertexArrays( 1, &ogl_obj.vao_id );
-	ogl_obj.ibo_id = 0;
-	ogl_obj.vbo_id = 0;
-	ogl_obj.vao_id = 0;
+void clean_ogl_obj( ogl_obj& in_ogl_obj ) {
+	glDeleteBuffers( 1, &in_ogl_obj.ibo_id );
+	glDeleteBuffers( 1, &in_ogl_obj.vbo_id );
+	glDeleteVertexArrays( 1, &in_ogl_obj.vao_id );
+	in_ogl_obj.ibo_id = 0;
+	in_ogl_obj.vbo_id = 0;
+	in_ogl_obj.vao_id = 0;
 }
 
 GLint uniform_location(const GLchar* uniform_name) {
@@ -130,22 +130,22 @@ GLint uniform_location(const GLchar* uniform_name) {
 	return glGetUniformLocation( prog, uniform_name );
 }
 
-GLsizei mip_level_count( const Img& img ) {
+GLsizei mip_level_count( const img& in_img ) {
 	GLsizei target_lvl = 1;
-	unsigned int idx = std::max( img.width, img.height );
+	unsigned int idx = std::max( in_img.width, in_img.height );
 	while ( idx >>= 1 ) {
 		++target_lvl;
 	}
 	return target_lvl;
 }
 
-Img load_img_from_file( const std::filesystem::path& file_name ) {
-	Img img;
+img load_img_from_file( const std::filesystem::path& file_name ) {
+	img current_img;
 
 	std::unique_ptr<SDL_Surface, decltype( &SDL_DestroySurface )> loaded_img( IMG_Load( file_name.string().c_str() ), SDL_DestroySurface );
 	if ( !loaded_img ) {
 		SDL_LogMessage( SDL_LOG_CATEGORY_ERROR, SDL_LOG_PRIORITY_ERROR, "Error occured when loading file: %s", file_name.string().c_str() );
-		return img;
+		return current_img;
 	}
 
 	SDL_PixelFormat format = SDL_PIXELFORMAT_RGBA8888;
@@ -156,12 +156,12 @@ Img load_img_from_file( const std::filesystem::path& file_name ) {
 	std::unique_ptr<SDL_Surface, decltype( &SDL_DestroySurface )> formatted_surface( SDL_ConvertSurface( loaded_img.get(), format ), SDL_DestroySurface );
 	if ( !formatted_surface ) {
 		SDL_LogMessage( SDL_LOG_CATEGORY_ERROR, SDL_LOG_PRIORITY_ERROR, "Error occured when formatting image" );
-		return img;
+		return current_img;
 	}
 
-	img.assign( reinterpret_cast<glm::uint32*>( formatted_surface->pixels ), formatted_surface->w, formatted_surface->h );
+	current_img.assign( reinterpret_cast<glm::uint32*>( formatted_surface->pixels ), formatted_surface->w, formatted_surface->h );
 
-	return img;
+	return current_img;
 }
 
 char orientation_char_from_camera_u( const float camera_u ) {
@@ -177,9 +177,9 @@ char orientation_char_from_camera_u( const float camera_u ) {
 	}
 }
 
-bool ray_hit_plane( const Ray ray, const glm::vec3 plane_point, const glm::vec3 plane_u, const glm::vec3 plane_v, Ray_intersection& intersection ) {
-	glm::mat3 a( -ray.direction, plane_u, plane_v );
-	glm::vec3 b( ray.origin - plane_point );
+bool ray_hit_plane( const ray& in_ray, const glm::vec3 plane_point, const glm::vec3 plane_u, const glm::vec3 plane_v, ray_intersection& intersection ) {
+	glm::mat3 a( -in_ray.direction, plane_u, plane_v );
+	glm::vec3 b( in_ray.origin - plane_point );
 
 	if ( fabsf( glm::determinant( a ) ) < 0.001f ) { return false; }
 	glm::vec3 x = glm::inverse( a ) * b;
@@ -191,7 +191,7 @@ bool ray_hit_plane( const Ray ray, const glm::vec3 plane_point, const glm::vec3 
 	return x.x >= 0;
 }
 
-bool ray_hit_ground_plane( const Ray& ray, glm::vec2& position ) {
+bool ray_hit_ground_plane( const ray& in_ray, glm::vec2& position ) {
 	// ray.origin + ray.direction * t = ( 0.f, 0.f, 0.f ) + u * ( 1.f, 0.f, 0.f ) + v * ( 0.f, 0.f, 1.f )
 	// t * ray.direction - u * ( 1.f, 0.f, 0.f ) - v * ( 0.f, 0.f, 1.f ) = - ray.origin
 	//
@@ -203,10 +203,10 @@ bool ray_hit_ground_plane( const Ray& ray, glm::vec2& position ) {
 	// => -ray.direction.x * t + u = -ray.origin.x			<=> u = -ray.origin.x + t * ray.direction.x
 	// => -ray.direction.z * t + v = -ray.origin.z			<=> v = -ray.origin.z + t * ray.direction.z
 	
-	const float t = -ray.origin.y / ray.direction.y;
-	const float u = -ray.origin.x + t * ray.direction.x;
-	const float v = -ray.origin.z + t * ray.direction.z;
-	const glm::vec3 intersection_pos = ray.origin + t * ray.direction;
+	const float t = -in_ray.origin.y / in_ray.direction.y;
+	const float u = -in_ray.origin.x + t * in_ray.direction.x;
+	const float v = -in_ray.origin.z + t * in_ray.direction.z;
+	const glm::vec3 intersection_pos = in_ray.origin + t * in_ray.direction;
 
 	if ( t >= 0 ) {
 		position.x = intersection_pos.x;
@@ -384,7 +384,7 @@ marker_id fill_marker_id( const unsigned int& segment_id, const unsigned int& po
 
 	if ( point_id > 3 || segment_id > 63 ) {
 		std::stringstream s;
-		s << "Marker id out of range!\n(point_id: " << point_id << ", segment_id: " << segment_id << ")";
+		s << "marker id out of range!\n(point_id: " << point_id << ", segment_id: " << segment_id << ")";
 		throw std::exception( s.str().c_str() );
 	}
 
@@ -480,13 +480,13 @@ glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec ) {
 std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max ) {
 	const float e = 0.0001f;
 
-	std::vector< Vec_pair > segments = {};
+	std::vector< vec_pair > segments = {};
 	segments.reserve( combined_linestrip.size() - 1 );
 
-	std::vector< Vec_pair* > open_pairs = {};
+	std::vector< vec_pair* > open_pairs = {};
 
-	std::set< Vec_pair*, Sort_by_start > start_segments = {};
-	std::set< Vec_pair*, Sort_by_end > end_segments = {};
+	std::set< vec_pair*, sort_by_start > start_segments = {};
+	std::set< vec_pair*, sort_by_end > end_segments = {};
 
 	std::vector< glm::vec2 > intersections = {};
 	
@@ -494,7 +494,7 @@ std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< g
 	for ( int i = 1; i < static_cast< int >( combined_linestrip.size() ); ++i ) {
 		segments.emplace_back( global_id, combined_linestrip[ i - 1 ], combined_linestrip[ i ] );
 
-		Vec_pair* pair_pointer = &segments.back();
+		vec_pair* pair_pointer = &segments.back();
 
 		start_segments.insert( pair_pointer );
 		end_segments.insert( pair_pointer );
@@ -507,10 +507,10 @@ std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< g
 		bool is_start_first = end_segments.empty() || ( !start_segments.empty() && ( *start_segments.begin() )->start.x <= ( *end_segments.begin() )->end.x );
 
 		if ( is_start_first ) {
-			Vec_pair* current = *start_segments.begin();
+			vec_pair* current = *start_segments.begin();
 			start_segments.erase( start_segments.begin() );
 
-			for ( Vec_pair* pair : open_pairs ) {
+			for ( vec_pair* pair : open_pairs ) {
 				if ( pair->id == current->id ) {
 					continue;
 				}
@@ -530,10 +530,10 @@ std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< g
 
 			open_pairs.push_back( current );
 		} else {
-			Vec_pair* current = *end_segments.begin();
+			vec_pair* current = *end_segments.begin();
 			end_segments.erase( end_segments.begin() );
 
-			std::vector< Vec_pair* >::iterator now_closed_pair = std::find( open_pairs.begin(), open_pairs.end(), current );
+			std::vector< vec_pair* >::iterator now_closed_pair = std::find( open_pairs.begin(), open_pairs.end(), current );
 
 			if ( now_closed_pair != open_pairs.end() ) {
 				open_pairs.erase( now_closed_pair );
@@ -544,7 +544,7 @@ std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< g
 	return intersections;
 }
 
-glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b ) {
+glm::vec2 get_intersection_t_u_from( const vec_pair& a, const vec_pair& b ) {
 	// I = a.start + ( a.end - a.start ) * t
 
 	// ac - c - a
@@ -583,35 +583,35 @@ std::string vec2_to_string( const glm::vec2& vec ) {
 }
 
 #pragma region modifier functions
-constexpr Modifier operator&( Modifier a, Modifier b ){
-	return static_cast<Modifier>( static_cast<unsigned char>( a ) & static_cast<unsigned char>( b ) );
+constexpr modifier operator&( modifier a, modifier b ){
+	return static_cast<modifier>( static_cast<unsigned char>( a ) & static_cast<unsigned char>( b ) );
 }
 
-constexpr Modifier operator^( Modifier a, Modifier b ){
-	return static_cast<Modifier>( static_cast<unsigned char>( a ) ^ static_cast<unsigned char>( b ) );
+constexpr modifier operator^( modifier a, modifier b ){
+	return static_cast<modifier>( static_cast<unsigned char>( a ) ^ static_cast<unsigned char>( b ) );
 }
 
-constexpr Modifier operator|( Modifier a, Modifier b ){
-	return static_cast<Modifier>( static_cast<unsigned char>( a ) | static_cast<unsigned char>( b ) );
+constexpr modifier operator|( modifier a, modifier b ){
+	return static_cast<modifier>( static_cast<unsigned char>( a ) | static_cast<unsigned char>( b ) );
 }
 
-constexpr Modifier operator~( Modifier a ){
-	return static_cast<Modifier>( ~static_cast<unsigned char>( a ) );
+constexpr modifier operator~( modifier a ){
+	return static_cast<modifier>( ~static_cast<unsigned char>( a ) );
 }
 
-bool key_mod_used( Modifier current_mod, Modifier check ) {
+bool key_mod_used( modifier current_mod, modifier check ) {
 	return static_cast<unsigned char>( current_mod & check ) != 0;
 }
 
-void key_mod_set( Modifier& current_mod, Modifier to_set ) {
+void key_mod_set( modifier& current_mod, modifier to_set ) {
 	current_mod = current_mod | to_set;
 }
 
-void key_mod_remove( Modifier& current_mod, Modifier to_remove ) {
+void key_mod_remove( modifier& current_mod, modifier to_remove ) {
 	current_mod = current_mod & ~ to_remove;
 }
 
-void key_mod_toggle( Modifier& current_mod, Modifier to_remove ) {
+void key_mod_toggle( modifier& current_mod, modifier to_remove ) {
 	current_mod = current_mod ^ to_remove;
 }
 #pragma endregion

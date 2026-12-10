@@ -8,17 +8,17 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-#include "util/U_ogl.h"
+#include "util/u_ogl.h"
 #include "util/SDL_GLDebugMessageCallback.h"
 
-#include "util/Camera.h"
-#include "Road.h"
+#include "util/camera.h"
+#include "road.h"
 
-class App
+class app
 {
 public:
-	App();
-	~App();
+	app();
+	~app();
 
 	void update( const float dt );
 
@@ -27,7 +27,7 @@ public:
 
 	inline glm::vec2 get_mouse_pos() { return mouse_pos; }
 	inline glm::vec2 get_window_size() { return window_size; }
-	inline Modifier get_key_modifier() { return key_modifier; }
+	inline modifier get_key_modifier() { return key_modifier; }
 
 	void render();
 	void render_gui();
@@ -57,24 +57,24 @@ private:
 	void clean_textures();
 	void clean_geometry();
 
-	Marker* get_nearest_marker( const glm::vec2& nearest_to, const float& max_radius );
+	marker* get_nearest_marker( const glm::vec2& nearest_to, const float& max_radius );
 	bool load_mouse_ground_pos_into_vector();
 
 	void set_common_uniforms();
-	void draw_ogl_obj( const OGL_obj& ogl_obj, const glm::mat4& world_mtx );
+	void draw_ogl_obj( const ogl_obj& in_ogl_obj, const glm::mat4& world_mtx );
 	void render_ground();
 	void render_all_markers();
 	void render_selected_marker();
 	void render_all_roads();
 
 	const float ground_size = 1000.f;
-	Marker tmp_closest_marker;
+	marker tmp_closest_marker;
 	
 	void tmp_select_road( const int& new_selected_road );
 
-// ===== Road Manipulation =====
-	std::vector<Road> road_segments = {};
-	Marker* selected_marker = nullptr;
+// ===== road Manipulation =====
+	std::vector<road> road_segments = {};
+	marker* selected_marker = nullptr;
 	int selected_road = -1;
 	const float tmp_road_resolution = 0.01f;
 	const float tmp_road_lowres = 0.2f;
@@ -95,17 +95,19 @@ private:
 	float tick_time = 0.f;
 	float app_time = 0.f;
 
-// ===== Camera =====
-	Camera* camera;
-	float marker_relative_scale = 0.15f;
+	float marker_rotate_time = 0.f;
+
+// ===== camera =====
+	camera* saved_camera;
+	float marker_relative_scale = 0.2f;
 	float marker_grab_radius = 1.f;
 	float camera_dist = 1.f;
 	float camera_fov_y_degrees = 90.f;
 
 // ===== Objects For GPU =====
 	// - OGL Objects
-	OGL_obj marker_gpu = {};
-	OGL_obj ground = {};
+	ogl_obj marker_gpu = {};
+	ogl_obj ground = {};
 
 	// - Shader IDs
 	GLuint test_shader = 0;
@@ -122,7 +124,7 @@ private:
 	GLuint marker_texture_id = 0;
 
 // ===== Keyboard, Mouse, Window
-	Modifier key_modifier = Modifier::none;
+	modifier key_modifier = modifier::none;
 
 	glm::vec2 mouse_ground_intersection = glm::vec2( 0.f );
 	glm::vec2 mouse_drag_offset = glm::vec2( 0.f );
@@ -144,4 +146,6 @@ private:
 
 	int lane_edited = -1;
 	bool showing_lane_add_modal = false;
+
+	bool rotating_markers = true;
 };

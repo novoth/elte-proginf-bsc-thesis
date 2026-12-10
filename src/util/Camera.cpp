@@ -1,10 +1,10 @@
-#include "Camera.h"
+#include "camera.h"
 
 #include <iostream>
-#include "../App.h"
+#include "../app.h"
 
-Camera::Camera( App *app ) {
-	this->app = app;
+camera::camera( app *in_app ) {
+	saved_app = in_app;
 
 	set_view( glm::vec3( 0.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec3( 0.f, 0.f, -1.f ) );
 	
@@ -16,12 +16,12 @@ Camera::Camera( App *app ) {
 	set_proj( fov_y, aspect, z_near, z_far );
 }
 
-Camera::~Camera() {
+camera::~camera() {
 	set_proj( this->fov_y, this->aspect, this->z_near, this->z_far );
 }
 
 #pragma region setters
-void Camera::set_view( glm::vec3 pos, glm::vec3 world_up, glm::vec3 look_at ) {
+void camera::set_view( glm::vec3 pos, glm::vec3 world_up, glm::vec3 look_at ) {
 	this->pos = pos;
 	this->world_up = world_up;
 	this->look_at = look_at;
@@ -36,23 +36,23 @@ void Camera::set_view( glm::vec3 pos, glm::vec3 world_up, glm::vec3 look_at ) {
 	v = acosf( look_dir.y / dist );
 }
 
-void Camera::set_fov_y( float fov_y ) {
+void camera::set_fov_y( float fov_y ) {
 	set_proj( fov_y, this->aspect, this->z_near, this->z_far );
 }
 
-void Camera::set_aspect( float aspect ) {
+void camera::set_aspect( float aspect ) {
 	set_proj( this->fov_y, aspect, this->z_near, this->z_far );
 }
 
-void Camera::set_z_near( float z_near ) {
+void camera::set_z_near( float z_near ) {
 	set_proj( this->fov_y, this->aspect, z_near, this->z_far );
 }
 
-void Camera::set_z_far( float z_far ) {
+void camera::set_z_far( float z_far ) {
 	set_proj( this->fov_y, this->aspect, this->z_near, z_far );
 }
 
-void Camera::set_proj( float fov_y, float aspect, float z_near, float z_far ) {
+void camera::set_proj( float fov_y, float aspect, float z_near, float z_far ) {
 	this->fov_y = fov_y;
 	this->aspect = aspect;
 	this->z_near = z_near;
@@ -62,7 +62,7 @@ void Camera::set_proj( float fov_y, float aspect, float z_near, float z_far ) {
 }
 #pragma endregion
 
-void Camera::update( float dt ) {
+void camera::update( float dt ) {
 	glm::vec3 new_look_dir( cosf( u ) * sinf( v ), cosf( v ), sinf( u ) * sinf( v ) );
 	glm::vec3 new_pos = look_at - dist * new_look_dir;
 
@@ -82,7 +82,7 @@ void Camera::update( float dt ) {
 }
 
 #pragma region event handling
-void Camera::keyboard_down( const SDL_KeyboardEvent& event ) {
+void camera::keyboard_down( const SDL_KeyboardEvent& event ) {
 	switch ( event.key ) {
 	case SDLK_W:
 		go_fwd = 1.f;
@@ -106,17 +106,15 @@ void Camera::keyboard_down( const SDL_KeyboardEvent& event ) {
 			topdown = false;
 		} else {
 			v = topdown_treshold;
-			topdown = true;
-		}
-		if ( app->get_key_modifier() == Modifier::shift ) {
 			u = glm::radians( -90.f );
+			topdown = true;
 		}
 
 		break;
 	}
 }
 
-void Camera::keyboard_up( const SDL_KeyboardEvent& event ) {
+void camera::keyboard_up( const SDL_KeyboardEvent& event ) {
 	switch ( event.key ) {
 	case SDLK_W:
 	case SDLK_S:
@@ -130,8 +128,8 @@ void Camera::keyboard_up( const SDL_KeyboardEvent& event ) {
 	}
 }
 
-void Camera::mouse_move( const SDL_MouseMotionEvent& event ) {
-	if ( event.state & SDL_BUTTON_RMASK && app->get_key_modifier() == Modifier::none ) {
+void camera::mouse_move( const SDL_MouseMotionEvent& event ) {
+	if ( event.state & SDL_BUTTON_RMASK && saved_app->get_key_modifier() == modifier::none ) {
 		u += event.xrel / sens;
 		v += event.yrel / sens;
 
@@ -143,13 +141,13 @@ void Camera::mouse_move( const SDL_MouseMotionEvent& event ) {
 	}
 }
 
-void Camera::mouse_scroll( const SDL_MouseWheelEvent& event ) {
+void camera::mouse_scroll( const SDL_MouseWheelEvent& event ) {
 	if ( dist > 0.5f && dist < 220.f ) {
 		glm::vec2 before_zoom_position;
 		glm::vec2 after_zoom_position;
 
-		glm::vec2 mouse_pos = app->get_mouse_pos();
-		glm::vec2 window_size = app->get_window_size();
+		glm::vec2 mouse_pos = saved_app->get_mouse_pos();
+		glm::vec2 window_size = saved_app->get_window_size();
 
 		ray_hit_ground_plane( get_ray_through_pixel( mouse_pos, window_size ), before_zoom_position );
 
@@ -176,7 +174,7 @@ void Camera::mouse_scroll( const SDL_MouseWheelEvent& event ) {
 }
 #pragma endregion
 
-Ray Camera::get_ray_through_pixel( const glm::vec2 mouse_pos, const glm::vec2 window_size ) {
+ray camera::get_ray_through_pixel( const glm::vec2 mouse_pos, const glm::vec2 window_size ) {
 	glm::vec3 mouse_ndc( 
 		2.f * ( mouse_pos.x + .5f ) / window_size.x - 1.f,
 		1.f - 2.f * ( mouse_pos.y + .5f ) / window_size.y,
@@ -185,9 +183,9 @@ Ray Camera::get_ray_through_pixel( const glm::vec2 mouse_pos, const glm::vec2 wi
 
 	glm::vec4 world_pick = glm::inverse( get_view_proj_mtx() ) * glm::vec4( mouse_ndc, 1.f );
 	world_pick /= world_pick.w;
-	Ray ray;
+	ray current_ray;
 
-	ray.origin = pos;
-	ray.direction = glm::normalize( glm::vec3( world_pick ) - ray.origin );
-	return ray;
+	current_ray.origin = pos;
+	current_ray.direction = glm::normalize( glm::vec3( world_pick ) - current_ray.origin );
+	return current_ray;
 }

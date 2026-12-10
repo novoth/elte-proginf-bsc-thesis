@@ -4,35 +4,37 @@
 #include <stdexcept>
 #include <cstdlib>
 
-#include "util/U_ogl.h"
+#include "util/u_ogl.h"
 
-enum Lane_type { ROAD, PAVEMENT, BIKE, GRASS };
+enum lane_type { ROAD, PAVEMENT, BIKE, GRASS };
 
-static const char* const Lane_type_strings[] = {
-	"Road",
+static const char* const lane_type_strings[] = {
+	"Asphalt",
 	"Pavement",
 	"Bike path",
 	"Grass",
 };
 
-struct Lane {
+struct lane {
 	std::string name;
-	Lane_type type;
+	lane_type type;
 	float width;
+	bool raised;
 
-	Lane() {
+	lane() {
 		std::stringstream ss;
-		ss << "Lane #" << rand() % 9000 + 1000;
+		ss << "lane #" << rand() % 9000 + 1000;
 		name = ss.str().c_str();
 		type = ROAD;
-		width = 1.f;
+		width = 3.f;
+		raised = false;
 	}
 
-	Lane( std::string in_name, Lane_type in_type, float in_width ) : name( in_name ), type( in_type ), width( in_width ) {}
+	lane( const std::string& in_name, const lane_type& in_type, const float& in_width, const bool& in_raised ) : name( in_name ), type( in_type ), width( in_width ), raised( in_raised ) {}
 };
 
-struct Bezier_segment {
-	Bezier_segment( glm::vec2 start_handle, glm::vec2 end_handle, glm::vec2 end_point ) {
+struct bezier_segment {
+	bezier_segment( glm::vec2 start_handle, glm::vec2 end_handle, glm::vec2 end_point ) {
 		this->start_handle = start_handle;
 		this->end_handle = end_handle;
 		this->end_point = end_point;
@@ -43,24 +45,24 @@ struct Bezier_segment {
 	glm::vec2 end_point;
 };
 
-struct Road_exp {
-	Mesh road_mesh;
-	std::vector< Marker > markers;
+struct road_exp {
+	mesh road_mesh;
+	std::vector< marker > markers;
 
-	OGL_obj road_gpu;
+	ogl_obj road_gpu;
 };
 
-class Road
+class road
 {
 public:
-	Road( int in_id );
-	~Road();
+	road( int in_id );
+	~road();
 
 	glm::vec2 sample_bezier_segment( const int segment_id, const float t );
 	float sample_curvature_auto_segment( const float t );
 	glm::vec2 sample_bezier_auto_segment( const float t );
 	glm::vec2 sample_bezier_derivative_auto( const int& derivative, const float& t );
-	std::vector<Marker> get_road_markers();
+	std::vector<marker> get_road_markers();
 
 	void set_position( const int segment_idx, const int point_inside_segment, const glm::vec2 new_position );
 
@@ -70,11 +72,11 @@ public:
 
 	float get_width() const;
 
-	Mesh generate_road_mesh( const float& d_t );
+	mesh generate_road_mesh( const float& d_t );
 
-	std::vector< Lane > lanes = {};
+	std::vector< lane > lanes = {};
 
-	Road_exp road_export;
+	road_exp road_export;
 
 	bool markers_shown = true;
 
@@ -101,20 +103,20 @@ private:
 
 	glm::vec2 stored_uv = glm::vec2( 0.f, 0.f );
 
-	std::vector< Lane > local_merged_lanes = {};
+	std::vector< lane > local_merged_lanes = {};
 
 	int id;
-	AABB aabb;
+	axis_aligned_bounding_box my_aabb;
 
 	// Point (P), Handle (H) structure:
 	// (Start)->P ( H H P ) * ( n + 1 )
 	glm::vec2 start_point = glm::vec2( 0.f, 0.f );
-	std::vector<Bezier_segment> bezier_segments;
+	std::vector<bezier_segment> bezier_segments;
 	
-	std::vector< Road_point > road_points = {};
+	std::vector< road_point > road_points = {};
 
-	void draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector< Vertex >& vertices, const glm::vec2& point_a, const glm::vec2& point_b, const glm::vec2& point_c, const glm::vec2& point_d, const glm::vec3& color );
-	void marker_moved_callback( Marker_moved_arg arg );
+	void draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector< vertex >& vertices, const glm::vec2& point_a, const glm::vec2& point_b, const glm::vec2& point_c, const glm::vec2& point_d, const glm::vec3& color );
+	void marker_moved_callback( marker_moved_arg arg );
 
 	const glm::vec3 aabb_outline_color = glm::vec3( 187, 217, 157 ) / 255.f;
 	const glm::vec3 not_allowed_vertex_color = glm::vec3( 255, 0, 0 ) / 255.f;

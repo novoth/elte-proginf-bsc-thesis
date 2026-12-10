@@ -9,7 +9,7 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 
-#include "App.h"
+#include "app.h"
 
 int main( int argc, char* args[] ) {
 	
@@ -142,9 +142,9 @@ int main( int argc, char* args[] ) {
 
 	glLineWidth( 5.f );
 
-	// Application loop
+	// application loop
 	{
-		App app;
+		app app;
 		if ( !app.init() ) {
 			SDL_GL_DestroyContext( ogl_context );
 			SDL_DestroyWindow( window );
