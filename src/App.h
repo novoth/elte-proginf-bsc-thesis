@@ -68,6 +68,7 @@ private:
 	void render_all_roads();
 
 	const float ground_size = 1000.f;
+	Marker tmp_closest_marker;
 	
 	void tmp_select_road( const int& new_selected_road );
 
@@ -129,6 +130,8 @@ private:
 
 	glm::vec2 window_size = glm::vec2( 0.f );
 	glm::vec2 mouse_pos = glm::vec2( 0.f );
+
+	bool middle_mouse_held = false;
 
 // ===== ImGui =====
 	void render_selected_road_lane_editor_gui();

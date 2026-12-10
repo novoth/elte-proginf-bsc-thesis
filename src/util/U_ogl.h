@@ -64,26 +64,27 @@ struct Ray {
 };
 
 struct Ray_intersection {
-	glm::vec2 uv;
 	float t;
+	float u;
+	float v;
 };
 
 struct Marker_moved_arg {
-	Road& road_connection;
+	Road* road_connection;
 	marker_id id;
 	glm::vec2 delta;
 
-	Marker_moved_arg( Road& in_road_connection, const marker_id& in_id, const glm::vec2& in_delta ) : road_connection( in_road_connection ) {
+	Marker_moved_arg( Road* in_road_connection, const marker_id& in_id, const glm::vec2& in_delta ) : road_connection( in_road_connection ) {
 		id = in_id;
 		delta = in_delta;
 	}
 };
 
 struct Marker {
-	explicit Marker( Road& in_road_connection, glm::vec2* to_update = nullptr, std::function< void( Marker_moved_arg ) > notify_function = nullptr ) : update_pos( to_update ), notify_on_update( std::move( notify_function ) ), road_connection( in_road_connection ) {
+	explicit Marker( Road* in_road_connection = nullptr, glm::vec2* to_update = nullptr, std::function< void( Marker_moved_arg ) > notify_function = nullptr ) : update_pos( to_update ), notify_on_update( std::move( notify_function ) ), road_connection( in_road_connection ) {
 		notify_id = 0;
 
-		if ( to_update != nullptr ) {
+		if ( to_update ) {
 			set_base_pos( *to_update, false );
 		}
 	}
@@ -96,10 +97,10 @@ struct Marker {
 		glm::vec2 delta = new_value - base_pos;
 		base_pos = new_value;
 
-		if ( update_pos != nullptr ) {
+		if ( update_pos ) {
 			*update_pos = new_value;
 		}
-		if ( call_notify_function && notify_on_update != nullptr ) {
+		if ( call_notify_function && notify_on_update ) {
 			notify_on_update( Marker_moved_arg( road_connection, get_id(), delta ) );
 		}
 	}
@@ -126,10 +127,10 @@ struct Marker {
 		return notify_id;
 	}
 	
-	Road& get_road_connection() { return road_connection; }
+	Road* get_road_connection() { return road_connection; }
 
 private:
-	Road& road_connection;
+	Road* road_connection;
 	marker_id notify_id;
 
 	glm::vec2 offset = glm::vec2( 0.f, 0.f );
@@ -328,11 +329,13 @@ GLsizei mip_level_count( const Img& img );
 Img load_img_from_file( const std::filesystem::path& file_name );
 char orientation_char_from_camera_u( const float camera_u );
 bool ray_hit_plane( const Ray ray, const glm::vec3 plane_point, const glm::vec3 plane_u, const glm::vec3 plane_v, Ray_intersection& intersection );
-bool ray_hit_ground_plane( const Ray ray, glm::vec2& position );
+bool ray_hit_ground_plane( const Ray& ray, glm::vec2& position );
 glm::vec2 bezier( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 glm::vec2 bezier_2der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
 float get_bezier_signed_curve_radius( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t );
+float closest_bezier_param_to_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const glm::vec2& p, glm::vec2* closest_pos );
+float metric( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const glm::vec2& p, const float& t );
 glm::vec2 rot_right( const glm::vec2& v );
 glm::vec2 lerp_vec2( const glm::vec2 point_a, const glm::vec2 point_b, const float t );
 glm::vec2 s_mult( const float& s, const glm::vec2& v );
@@ -347,3 +350,5 @@ glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec );
 std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max = 10 );
 glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b );
 float cross_2d( const glm::vec2& a, const glm::vec2& b );
+std::string vec3_to_string( const glm::vec3& vec );
+std::string vec2_to_string( const glm::vec2& vec );

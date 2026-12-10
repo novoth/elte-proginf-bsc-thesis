@@ -6,6 +6,8 @@ App::App() {
 	camera = new Camera( this );
 
 	//glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
+
+	tmp_closest_marker = Marker( nullptr, nullptr );
 }
 
 App::~App() {
@@ -133,6 +135,9 @@ bool App::init() {
 
 	tmp_select_road( selected_road );
 
+	tmp_closest_marker = Marker();
+	tmp_closest_marker.set_offset( glm::vec2( -.5f, -.5f ) );
+
 	return true;
 }
 #pragma endregion
@@ -181,6 +186,13 @@ void App::update( const float dt ) {
 	camera_dist = camera->get_dist();
 	camera_fov_y_degrees = glm::degrees( camera->get_fov_y() );
 	marker_grab_radius = camera_dist * marker_relative_scale * camera_fov_y_degrees / 180.f;
+
+	if ( middle_mouse_held && selected_road != -1 ) {
+		load_mouse_ground_pos_into_vector();
+		glm::vec2 closest_pos = glm::vec2( -3.f, -3.f );
+		road_segments[ selected_road ].get_closest_parameter_to_road( mouse_ground_intersection, &closest_pos );
+		tmp_closest_marker.set_base_pos( closest_pos );
+	}
 }
 
 #pragma region utility
@@ -283,6 +295,19 @@ void App::render_all_markers() {
 
 			draw_ogl_obj( marker_gpu, current_marker_world_mtx );
 		}
+	}
+
+	if ( middle_mouse_held ) {
+		const float held_scale = scale / 2.f;
+		glm::vec2 marker_ground_pos = tmp_closest_marker.get_base_pos() + tmp_closest_marker.get_offset() * held_scale;
+		glm::mat4 current_marker_world_mtx(
+			glm::vec4( held_scale, 0.f, 0.f, 0.f ),
+			glm::vec4( 0.f, held_scale, 0.f, 0.f ),
+			glm::vec4( 0.f, 0.f, held_scale, 0.f ),
+			glm::vec4( marker_ground_pos.x, 0.f, marker_ground_pos.y, 1.f )
+		);
+
+		draw_ogl_obj( marker_gpu, current_marker_world_mtx );
 	}
 }
 
@@ -577,6 +602,10 @@ void App::keyboard_up( const SDL_KeyboardEvent& event ) {
 }
 
 void App::mouse_down( const SDL_MouseButtonEvent& event ) {
+	if ( event.button == SDL_BUTTON_MIDDLE ) {
+		middle_mouse_held = true;	
+	}
+
 	switch ( key_modifier ) {
 	case Modifier::none:
 		if ( event.button == SDL_BUTTON_LEFT ) {
@@ -597,13 +626,13 @@ void App::mouse_down( const SDL_MouseButtonEvent& event ) {
 				selected_marker = get_nearest_marker( mouse_ground_intersection, marker_grab_radius );
 				if ( selected_marker ) {
 					read_marker_id( selected_marker->get_id(), segment_id, point_id );
-					selected_marker->get_road_connection().extend_segment( point_id == 0 );
+					selected_marker->get_road_connection()->extend_segment( point_id == 0 );
 				}
 			} else if ( event.button == SDL_BUTTON_RIGHT && load_mouse_ground_pos_into_vector() ) {
 				selected_marker = get_nearest_marker( mouse_ground_intersection, marker_grab_radius );
 				if ( selected_marker ) {
 					read_marker_id( selected_marker->get_id(), segment_id, point_id );
-					selected_marker->get_road_connection().remove_segment( point_id == 0 );
+					selected_marker->get_road_connection()->remove_segment( point_id == 0 );
 				}
 			}
 			tmp_select_road( selected_road );
@@ -621,7 +650,11 @@ void App::mouse_down( const SDL_MouseButtonEvent& event ) {
 }
 
 void App::mouse_up( const SDL_MouseButtonEvent& event ) {
-	if ( selected_road != -1 && selected_marker != nullptr && road_segments[ selected_road ].get_id() == selected_marker->get_road_connection().get_id() ) {
+	if ( event.button == SDL_BUTTON_MIDDLE ) {
+		middle_mouse_held = false;
+	}
+
+	if ( selected_road != -1 && selected_marker && road_segments[ selected_road ].get_id() == selected_marker->get_road_connection()->get_id() ) {
 		road_segments[ selected_road ].regenerate_road();
 	}
 	mouse_dragging = false;

@@ -185,26 +185,33 @@ bool ray_hit_plane( const Ray ray, const glm::vec3 plane_point, const glm::vec3 
 	glm::vec3 x = glm::inverse( a ) * b;
 
 	intersection.t = x.x;
-	intersection.uv.x = x.y;
-	intersection.uv.y = x.z;
+	intersection.u = x.y;
+	intersection.v = x.z;
 
 	return x.x >= 0;
 }
 
 bool ray_hit_ground_plane( const Ray& ray, glm::vec2& position ) {
-	glm::vec3 plane_point( 0.f, 0.f, 0.f );
-	glm::vec3 plane_u( 1.f, 0.f, 0.f );
-	glm::vec3 plane_v( 0.f, 0.f, 1.f );
+	// ray.origin + ray.direction * t = ( 0.f, 0.f, 0.f ) + u * ( 1.f, 0.f, 0.f ) + v * ( 0.f, 0.f, 1.f )
+	// t * ray.direction - u * ( 1.f, 0.f, 0.f ) - v * ( 0.f, 0.f, 1.f ) = - ray.origin
+	//
+	// [ -ray.direction.x, 1.f, 0.f ]   [ t ]   [ -ray.origin.x ]
+	// [ -ray.direction.y, 0.f, 0.f ] * [ u ] = [ -ray.origin.y ]
+	// [ -ray.direction.z, 0.f, 1.f ]   [ v ]   [ -ray.origin.z ]
+	//
+	// -> ray.origin.y + ray.direction.y * t = 0			<=> t = - ray.origin.y / ray.direction.y
+	// => -ray.direction.x * t + u = -ray.origin.x			<=> u = -ray.origin.x + t * ray.direction.x
+	// => -ray.direction.z * t + v = -ray.origin.z			<=> v = -ray.origin.z + t * ray.direction.z
+	
+	const float t = -ray.origin.y / ray.direction.y;
+	const float u = -ray.origin.x + t * ray.direction.x;
+	const float v = -ray.origin.z + t * ray.direction.z;
+	const glm::vec3 intersection_pos = ray.origin + t * ray.direction;
 
-	Ray_intersection intersection;
+	if ( t >= 0 ) {
+		position.x = intersection_pos.x;
+		position.y = intersection_pos.z;
 
-	bool result = ray_hit_plane( ray, plane_point, plane_u, plane_v, intersection );
-
-	glm::vec3 intersect_pos = plane_point + intersection.uv.x * plane_u + intersection.uv.y * plane_v;
-	position.x = intersect_pos.x;
-	position.y = intersect_pos.z;
-
-	if ( result ) {
 		return true;
 	} else {
 		return false;
@@ -216,12 +223,12 @@ glm::vec2 bezier( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, co
 	const float t2 = t1 * t1;
 	const float t3 = t2 * t1;
 
-	glm::vec2 a3 = s_mult( 3.f, a );
-	glm::vec2 b3 = s_mult( 3.f, b );
-	glm::vec2 b6 = s_mult( 6.f, b );
-	glm::vec2 c3 = s_mult( 3.f, c );
+	const glm::vec2 a3 = s_mult( 3.f, a );
+	const glm::vec2 b3 = s_mult( 3.f, b );
+	const glm::vec2 b6 = s_mult( 6.f, b );
+	const glm::vec2 c3 = s_mult( 3.f, c );
 
-	glm::vec2 ret = s_mult( t3, d - c3 + b3 - a ) + s_mult( t2, c3 - b6 + a3 ) + s_mult( t1, b3 - a3 ) + a;
+	const glm::vec2 ret = s_mult( t3, d - c3 + b3 - a ) + s_mult( t2, c3 - b6 + a3 ) + s_mult( t1, b3 - a3 ) + a;
 
 	return ret;
 }
@@ -230,12 +237,12 @@ glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& 
 	const float t1 = t;
 	const float t2 = t1 * t1;
 
-	glm::vec2 a3 = s_mult( 3.f, a );
-	glm::vec2 b3 = s_mult( 3.f, b );
-	glm::vec2 b6 = s_mult( 6.f, b );
-	glm::vec2 c3 = s_mult( 3.f, c );
+	const glm::vec2 a3 = s_mult( 3.f, a );
+	const glm::vec2 b3 = s_mult( 3.f, b );
+	const glm::vec2 b6 = s_mult( 6.f, b );
+	const glm::vec2 c3 = s_mult( 3.f, c );
 
-	glm::vec2 ret = s_mult( 3.f * t2, d - c3 + b3 - a ) + s_mult( 2.f * t1, c3 - b6 + a3 ) + b3 - a3;
+	const glm::vec2 ret = s_mult( 3.f * t2, d - c3 + b3 - a ) + s_mult( 2.f * t1, c3 - b6 + a3 ) + b3 - a3;
 
 	return ret;
 }
@@ -243,14 +250,104 @@ glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& 
 glm::vec2 bezier_2der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t ) {
 	const float t1 = t;
 
-	glm::vec2 a3 = s_mult( 3.f, a );
-	glm::vec2 b3 = s_mult( 3.f, b );
-	glm::vec2 b6 = s_mult( 6.f, b );
-	glm::vec2 c3 = s_mult( 3.f, c );
+	const glm::vec2 a3 = s_mult( 3.f, a );
+	const glm::vec2 b3 = s_mult( 3.f, b );
+	const glm::vec2 b6 = s_mult( 6.f, b );
+	const glm::vec2 c3 = s_mult( 3.f, c );
 
-	glm::vec2 ret = s_mult( 6.f * t1, d - c3 + b3 - a ) + s_mult( 2.f, c3 - b6 + a3 );
+	const glm::vec2 ret = s_mult( 6.f * t1, d - c3 + b3 - a ) + s_mult( 2.f, c3 - b6 + a3 );
 
 	return ret;
+}
+
+/// <summary>
+/// </summary>
+/// <returns>metric for finding closest bezier parameter to point</returns>
+float metric( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const glm::vec2& p, const float& t ) {
+	return glm::dot( bezier( a, b, c, d, t ) - p, bezier_1der( a, b, c, d, t ) );
+}
+
+float closest_bezier_param_to_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const glm::vec2& p, glm::vec2* closest_pos ) {
+	//
+	//  B(t) = t^3  * ( d - 3c + 3b - a ) + t^2 * ( 3c - 6b + 3a ) + t * ( 3b - 3a ) + a
+	// B'(t) = 3t^2 * ( d - 3c + 3b - a ) + 2t  * ( 3c - 6b + 3a ) + 3b - 3a
+	// B"(t) = 6t   * ( d - 3c + 3b - a ) + 2   * ( 3c - 6b + 3a )
+	// 
+	// minimalize sqr distance of B(t) - P
+	//  S(t) = ( B(t).x - P.x )^2 + ( B(t).y - P.y )^2
+	// S'(t) = 2 * ( B(t).x - P.x ) * B'(t).x + 2 * ( B(t).y - P.y ) * B'(t).y = 0
+	// <=> ( B(t).x - P.x ) * B'(t).x + ( B(t).y - P.y ) * B'(t).y = 0
+	// <=> dot( B(t) - P, B'(t) ) = 0
+	// <=> B(t) - P merőleges B'(t)-re
+	// 
+	// harmadfokú egyenlet-megoldó t-re?
+	//
+
+	const int sample_t_count = 10;
+
+	std::vector< float > hits = {};
+	hits.push_back( 0.f );
+	hits.push_back( 1.f );
+	std::vector< glm::vec2 > intervals;
+
+	float last_t = 0.f;
+	float last_m = 0.f;
+	for ( float i = 0; i <= sample_t_count; ++i ) {
+		const float t = static_cast< float >( i ) / static_cast< float >( sample_t_count );
+		const float m = metric( a, b, c, d, p, t );
+		
+		if ( std::abs( m ) < 0.00001 ) {
+			hits.push_back( t );
+		}
+		
+		if ( ( m > 0.f && last_m < 0.f ) || ( m < 0.f && last_m > 0.f ) ) {
+			intervals.push_back( glm::vec2( last_t, t ) );
+		}
+
+		last_t = t;
+		last_m = m;
+	}
+
+	for ( glm::vec2& interval : intervals ) {
+		for ( int i = 0; i < 15; ++i ) {
+			const float end_m = metric( a, b, c, d, p, interval.y );
+			const float middle_t = ( interval.x + interval.y ) / 2.f;
+			const float middle_m = metric( a, b, c, d, p, middle_t );
+
+			if ( std::abs( middle_m ) < 0.00001 ) {
+				hits.push_back( middle_t );
+				break;
+			}
+		
+			if ( ( end_m < 0.f && middle_m > 0.f ) || ( end_m > 0.f && middle_m < 0.f ) ) {
+				interval.x = middle_t;
+			} else {
+				interval.y = middle_t;
+			}
+
+			if ( i == 14 ) {
+				hits.push_back( ( interval.x + interval.y ) / 2.f );
+			}
+		}
+	}
+
+	float min_sqr_dist = -1.f;
+	float min_hit = -1.f;
+	for ( const float& hit : hits ) {
+		const glm::vec2 b_point = bezier( a, b, c, d, hit );
+		const glm::vec2 diff = p - b_point;
+		const float sqr_dist = glm::dot( diff, diff );
+		if ( min_sqr_dist == -1.f || sqr_dist < min_sqr_dist ) {
+			min_sqr_dist = sqr_dist;
+			min_hit = hit;
+
+			if ( closest_pos != nullptr ) {
+				*closest_pos = b_point;
+			}
+		}
+	}
+
+	return min_hit;
 }
 
 float get_bezier_signed_curve_radius( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t ) {
@@ -471,6 +568,18 @@ glm::vec2 get_intersection_t_u_from( const Vec_pair& a, const Vec_pair& b ) {
 
 float cross_2d( const glm::vec2& a, const glm::vec2& b ) {
 	return a.x * b.y - a.y * b.x;
+}
+
+std::string vec3_to_string( const glm::vec3& vec ) {
+	std::stringstream ss;
+	ss << "( " << vec.x << ", " << vec.y << ", " << vec.z << " )";
+	return ss.str().c_str();
+}
+
+std::string vec2_to_string( const glm::vec2& vec ) {
+	std::stringstream ss;
+	ss << "( " << vec.x << ", " << vec.y << " )";
+	return ss.str().c_str();
 }
 
 #pragma region modifier functions

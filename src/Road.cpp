@@ -210,20 +210,20 @@ void Road::marker_moved_callback( Marker_moved_arg arg ) {
 std::vector< Marker > Road::get_road_markers() {
 	std::vector<Marker> return_markers = {};
 
-	Marker start_m( *this, &start_point, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
+	Marker start_m( this, &start_point, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 	start_m.set_id( fill_marker_id( 0, 0 ) );
 	return_markers.push_back( start_m );
 
 	for ( int i = 0; i < bezier_segments.size(); ++i ) {
-		Marker start_handle_m( *this, &bezier_segments[ i ].start_handle, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
+		Marker start_handle_m( this, &bezier_segments[ i ].start_handle, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		start_handle_m.set_id( fill_marker_id( i, 1 ) );
 		return_markers.push_back(start_handle_m);
 
-		Marker end_handle_m( *this, &bezier_segments[ i ].end_handle, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
+		Marker end_handle_m( this, &bezier_segments[ i ].end_handle, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		end_handle_m.set_id( fill_marker_id( i, 2 ) );
 		return_markers.push_back(end_handle_m);
 
-		Marker end_point_m( *this, &bezier_segments[ i ].end_point, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
+		Marker end_point_m( this, &bezier_segments[ i ].end_point, [ this ]( Marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		end_point_m.set_id( fill_marker_id( i, 3 ) );
 		return_markers.push_back(end_point_m);
 	}
@@ -465,7 +465,7 @@ Mesh Road::generate_road_mesh( const float& d_t ) {
 			indices.insert( indices.end(), current_merged_lane_indices.begin(), current_merged_lane_indices.end() );
 
 			cummulative_width += merged_lane.width;
-			lane_indices_offset = vertices.size();
+			lane_indices_offset = static_cast< int >( vertices.size() );
 		}
 	}
 
@@ -607,4 +607,34 @@ void Road::offset_setting_changed() {
 	}
 
 	throw std::exception( "How did we get here?" );
+}
+
+float Road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) {
+	float min_sqr_dist = -1.f;
+	float closest_t = -1.f;
+	glm::vec2 closest_point;
+	for ( int i = 0; i < static_cast< int >( bezier_segments.size() ); ++i ) {
+		glm::vec2 a = start_point;
+		if ( i > 0 ) {
+			a = bezier_segments[ i - 1 ].end_point;
+		}
+		const glm::vec2 b = bezier_segments[ i ].start_handle;
+		const glm::vec2 c = bezier_segments[ i ].end_handle;
+		const glm::vec2 d = bezier_segments[ i ].end_point;
+		glm::vec2 current_point = glm::vec2( 0.f, 0.f );
+
+		float current_t = closest_bezier_param_to_point( a, b, c, d, p, &current_point );
+
+		const glm::vec2 diff = p - current_point;
+		const float current_sqr_dist = glm::dot( diff, diff );
+		if ( min_sqr_dist == -1 || current_sqr_dist < min_sqr_dist ) {
+			min_sqr_dist = current_sqr_dist;
+			closest_t = current_t;
+			closest_point = current_point;
+		}
+	}
+
+	*ret = closest_point;
+
+	return closest_t;
 }

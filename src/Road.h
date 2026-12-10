@@ -88,6 +88,8 @@ public:
 	int get_offset_setting_option_count() const { return 2 * static_cast< int >( lanes.size() ); }
 	void offset_setting_changed();
 
+	float get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret );
+
 	std::function< void() > deselect_marker_callback = nullptr;
 
 
