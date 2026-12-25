@@ -110,11 +110,8 @@ private:
 	ogl_obj ground = {};
 
 	// - Shader IDs
-	GLuint test_shader = 0;
 	GLuint ground_shader = 0;
-	GLuint non_lit_ground_sdr_with_local_texturing = 0;
-	GLuint outline_shader = 0;
-	GLuint debug_shader = 0;
+	GLuint marker_shader = 0;
 
 	// - Samplers
 	GLuint pixel_2d_sampler_id = 0;

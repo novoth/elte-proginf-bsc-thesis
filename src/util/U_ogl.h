@@ -24,11 +24,12 @@ struct vertex {
 	glm::vec3 pos;
 	glm::vec3 normal;
 	glm::vec2 uv;
+	float tex_id;
 };
 
 struct mesh {
-	std::vector<vertex> vertices;
-	std::vector<GLuint> indices;
+	std::vector<vertex> vertices = {};
+	std::vector<GLuint> indices = {};
 	bool is_lines = false;
 };
 
@@ -352,3 +353,4 @@ glm::vec2 get_intersection_t_u_from( const vec_pair& a, const vec_pair& b );
 float cross_2d( const glm::vec2& a, const glm::vec2& b );
 std::string vec3_to_string( const glm::vec3& vec );
 std::string vec2_to_string( const glm::vec2& vec );
+float get_length_of_bezier_line( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float& t0, const float& t1, const int& m );

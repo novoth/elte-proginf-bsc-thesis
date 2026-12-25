@@ -211,20 +211,24 @@ std::vector< marker > road::get_road_markers() {
 	std::vector<marker> return_markers = {};
 
 	marker start_m( this, &start_point, [ this ]( marker_moved_arg arg ) { marker_moved_callback( arg ); } );
+	start_m.set_offset( glm::vec2( -.5f, -.5f ) );
 	start_m.set_id( fill_marker_id( 0, 0 ) );
 	return_markers.push_back( start_m );
 
 	for ( int i = 0; i < bezier_segments.size(); ++i ) {
 		marker start_handle_m( this, &bezier_segments[ i ].start_handle, [ this ]( marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		start_handle_m.set_id( fill_marker_id( i, 1 ) );
+		start_handle_m.set_offset( glm::vec2( -.5f, -.5f ) );
 		return_markers.push_back(start_handle_m);
 
 		marker end_handle_m( this, &bezier_segments[ i ].end_handle, [ this ]( marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		end_handle_m.set_id( fill_marker_id( i, 2 ) );
+		end_handle_m.set_offset( glm::vec2( -.5f, -.5f ) );
 		return_markers.push_back(end_handle_m);
 
 		marker end_point_m( this, &bezier_segments[ i ].end_point, [ this ]( marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 		end_point_m.set_id( fill_marker_id( i, 3 ) );
+		end_point_m.set_offset( glm::vec2( -.5f, -.5f ) );
 		return_markers.push_back(end_point_m);
 	}
 
@@ -239,7 +243,8 @@ void road::set_position( const int segment_idx, const int point_inside_segment, 
 
 void road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector< vertex >& vertices, const glm::vec2& point_a, const glm::vec2& point_b, const glm::vec2& point_c, const glm::vec2& point_d, const glm::vec3& color ) {
 	if ( !vertices.empty() ) {
-		vertex last = vertices.back();
+		vertex last = vertex( vertices.back() );
+		last.tex_id = -10.f;
 		last.normal = glm::vec3( 0.f, 0.f, 0.f );
 		indices.push_back( ( GLuint )vertices.size() );
 		vertices.push_back( last );
@@ -247,16 +252,19 @@ void road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector
 
 	vertex a;
 	a.pos = vec2_to_vec3_y0( point_a );
+	a.tex_id = -10.f;
 	a.normal = glm::vec3( 0.f, 0.f, 0.f );
 
 	indices.push_back( ( GLuint )vertices.size() );
 	vertices.push_back( a );
 
 	a.normal = color;
+	a.tex_id = -1.f;
 	indices.push_back( ( GLuint )vertices.size() );
 	vertices.push_back( a );
 
 	vertex b;
+	b.tex_id = -1.f;
 	b.pos = vec2_to_vec3_y0( point_b );
 	b.normal = color;
 
@@ -264,6 +272,7 @@ void road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector
 	vertices.push_back( b );
 
 	vertex c;
+	c.tex_id = -1.f;
 	c.pos = vec2_to_vec3_y0( point_c );
 	c.normal = color;
 
@@ -271,6 +280,7 @@ void road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector
 	vertices.push_back( c );
 
 	vertex d;
+	d.tex_id = -1.f;
 	d.pos = vec2_to_vec3_y0( point_d );
 	d.normal = color;
 
@@ -278,6 +288,11 @@ void road::draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector
 	vertices.push_back( d );
 
 	a.normal = color;
+	indices.push_back( ( GLuint )vertices.size() );
+	vertices.push_back( a );
+
+	a.normal = color;
+	a.tex_id = -10.f;
 	indices.push_back( ( GLuint )vertices.size() );
 	vertices.push_back( a );
 }
@@ -335,6 +350,8 @@ mesh road::generate_road_mesh( const float& d_t ) {
 
 		road_points.push_back( p );
 
+		//std::cout << "Accumulated road length: " << get_centerline_length_of_road( 0.f, t ) << std::endl;
+
 		if ( t > t_max - d_t && t < t_max ) {
 			t = t_max - d_t;
 		}
@@ -351,6 +368,26 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		combined_circular_linestrip.push_back( left_points[ 0 ] );
 	}
 
+	clean_ogl_obj( road_export.outline_gpu );
+	road_export.outline_mesh.vertices.clear();
+	road_export.outline_mesh.indices.reserve( combined_circular_linestrip.size() );
+	road_export.outline_mesh.indices.clear();
+	road_export.outline_mesh.indices.reserve( combined_circular_linestrip.size() );
+	road_export.outline_mesh.is_lines = true;
+
+	for ( glm::vec2 pos : combined_circular_linestrip ) {
+		vertex v;
+		v.pos = vec2_to_vec3_y0( pos );
+		v.uv = v.pos;
+		v.normal = glm::vec3( 0.f, 1.f, 0.f );
+		v.tex_id = 5.f;
+
+		road_export.outline_mesh.indices.push_back( static_cast< GLuint >( road_export.outline_mesh.vertices.size() ) );
+		road_export.outline_mesh.vertices.push_back( v );
+	}
+
+	road_export.outline_gpu = create_obj_from_mesh( road_export.outline_mesh );
+
 	std::vector< glm::vec2 > intersections = get_linestrips_self_intersections( combined_circular_linestrip );
 
 	if ( !found_problems && !intersections.empty() ) {
@@ -361,11 +398,13 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		draw_quad_into_line_mesh( indices, vertices, my_aabb.x_min_y_min(), my_aabb.x_min_y_max(), my_aabb.x_max_y_max(), my_aabb.x_max_y_min(), aabb_outline_color );
 
 		vertex last_vtx = vertices.back();
+		last_vtx.tex_id = -10.f;
 		last_vtx.normal = glm::vec3( 0.f, 0.f, 0.f );
 		indices.push_back( ( GLuint )vertices.size() );
 		vertices.push_back( last_vtx );
 
 		vertex fst_vtx = vertices.back();
+		fst_vtx.tex_id = -10.f;
 		fst_vtx.pos = vec2_to_vec3_y0( right_points[ 0 ] );
 		fst_vtx.normal = glm::vec3( 0.f, 0.f, 0.f );
 		indices.push_back( ( GLuint )vertices.size() );
@@ -375,6 +414,7 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		for ( int i = 0; i < size; ++i ) {
 			vertex v;
 			v.pos = vec2_to_vec3_y0( right_points[ i ] );
+			v.tex_id = -1.f;
 			if ( road_points[ i ].allowed ) {
 				v.normal = allowed_vertex_color;
 			} else {
@@ -387,6 +427,7 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		for ( int i = size - 1; i >= 0; --i ) {
 			vertex v;
 			v.pos = vec2_to_vec3_y0( left_points[ i ] );
+			v.tex_id = -1.f;
 			if ( road_points[ i ].allowed ) {
 				v.normal = allowed_vertex_color;
 			} else {
@@ -399,6 +440,7 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		{
 			vertex v;
 			v.pos = vec2_to_vec3_y0( right_points[ 0 ] );
+			v.tex_id = -1.f;
 			if ( road_points[ 0 ].allowed ) {
 				v.normal = allowed_vertex_color;
 			} else {
@@ -418,23 +460,24 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		}
 		
 		ret_mesh.is_lines = true;
+		road_export.valid = false;
 	} else {
-		stored_uv = glm::vec2( -1.f, -1.f );
+		float used_tex_id = -1.f;
 		float cummulative_width = 0.f;
 		int lane_indices_offset = 0;
 		for ( const lane& merged_lane : local_merged_lanes ) {
 			switch ( merged_lane.type ) {
 				case lane_type::ROAD:
-					stored_uv = glm::vec2( 0.f, 0.f );
+					used_tex_id = 1.f;
 					break;
 				case lane_type::PAVEMENT:
-					stored_uv = glm::vec2( 1.f, 0.f );
+					used_tex_id = 2.f;
 					break;
 				case lane_type::BIKE:
-					stored_uv = glm::vec2( 0.f, 1.f );
+					used_tex_id = 3.f;
 					break;
 				case lane_type::GRASS:
-					stored_uv = glm::vec2( 1.f, 1.f );
+					used_tex_id = 4.f;
 					break;
 			}
 
@@ -445,10 +488,11 @@ mesh road::generate_road_mesh( const float& d_t ) {
 				if ( merged_lane.raised ) {
 					right.pos.y = 0.15f;
 				}
-				right.uv = stored_uv;
+				right.tex_id = used_tex_id;
+				right.uv = glm::vec2( right.pos.x, right.pos.z );
 				right.normal = glm::vec3( 1.f, 0.f, 1.f );
 				if ( !p.allowed ) {
-					right.uv = glm::vec2( -1.0f, 0.0f );
+					right.tex_id = -1.f;
 				}
 				vertices.push_back( right );
 
@@ -457,10 +501,11 @@ mesh road::generate_road_mesh( const float& d_t ) {
 				if ( merged_lane.raised ) {
 					left.pos.y = 0.15f;
 				}
-				left.uv = stored_uv;
+				left.tex_id = used_tex_id;
+				left.uv = glm::vec2( left.pos.x, left.pos.z );
 				left.normal = glm::vec3( 1.f, 0.f, 1.f );
 				if ( !p.allowed ) {
-					left.uv = glm::vec2( -1.0f, 0.0f );
+					left.tex_id = -1.f;
 				}
 				vertices.push_back( left );
 
@@ -473,10 +518,13 @@ mesh road::generate_road_mesh( const float& d_t ) {
 			cummulative_width += merged_lane.width;
 			lane_indices_offset = static_cast< int >( vertices.size() );
 		}
+		road_export.valid = true;
 	}
 
 	ret_mesh.vertices = vertices;
 	ret_mesh.indices = indices;
+
+	full_length = get_centerline_length_of_road( 0.f, static_cast< float >( segment_count() ) );
 
 	return ret_mesh;
 }
@@ -503,7 +551,7 @@ void road::extend_segment( bool from_front ) {
 	} else {
 		const int segment_size = segment_count();
 		if ( segment_size == 0 ) {
-			const glm::vec2 extend_dir( 5.f, 0.f );
+			const glm::vec2 extend_dir( 4.1f, 0.f );
 			bezier_segment new_segment = bezier_segment( start_point + extend_dir, start_point + extend_dir * 2.f, start_point + extend_dir * 3.f );
 
 			bezier_segments.push_back( new_segment );
@@ -620,7 +668,7 @@ void road::offset_setting_changed() {
 float road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) {
 	float min_sqr_dist = -1.f;
 	float closest_t = -1.f;
-	glm::vec2 closest_point;
+	glm::vec2 closest_point = glm::vec2( 0.f );
 	for ( int i = 0; i < static_cast< int >( bezier_segments.size() ); ++i ) {
 		glm::vec2 a = start_point;
 		if ( i > 0 ) {
@@ -645,4 +693,130 @@ float road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) 
 	*ret = closest_point;
 
 	return closest_t;
+}
+
+float road::get_centerline_length_of_road( const float& from_t, const float& to_t ) {
+	const int m = 10;
+	float used_from_t = from_t;
+	float used_to_t = to_t;
+
+	if ( from_t < 0.f ) {
+		used_from_t = 0.f;
+	} else if ( from_t > static_cast< float >( segment_count() ) ) {
+		used_from_t = static_cast< float >( segment_count() );
+	}
+
+	if ( to_t < 0.f ) {
+		used_to_t = 0.f;
+	} else if ( to_t > static_cast< float >( segment_count() ) ) {
+		used_to_t = static_cast< float >( segment_count() );
+	}
+
+	if ( from_t == to_t ) {
+		return 0.f;
+	} else if ( from_t > to_t ) {
+		float tmp = used_from_t;
+		used_from_t = used_to_t;
+		used_to_t = tmp;
+	}
+
+	int start_segment = static_cast< int >( std::floor( from_t ) );
+	int end_segment = static_cast< int >( std::floor( to_t ) );
+
+	float start_0_to_1 = from_t - static_cast< float >( start_segment );
+	float end_0_to_1 = to_t - static_cast< float >( end_segment );
+
+	if ( end_segment == segment_count() ) {
+		--end_segment;
+		end_0_to_1 = 1.f;
+	}
+
+	if ( start_segment == end_segment ) {
+		glm::vec2 a = start_point;
+		if ( start_segment != 0 ) {
+			a = bezier_segments[ start_segment - 1 ].end_point;
+		}
+		const glm::vec2 b = bezier_segments[ start_segment ].start_handle;
+		const glm::vec2 c = bezier_segments[ start_segment ].end_handle;
+		const glm::vec2 d = bezier_segments[ start_segment ].end_point;
+
+		return get_length_of_bezier_line( a, b, c, d, start_0_to_1, end_0_to_1, m );
+	} else {
+		float ret = 0.f;
+
+		glm::vec2 a;
+		glm::vec2 b;
+		glm::vec2 c;
+		glm::vec2 d;
+
+		{
+			if ( start_segment == 0 ) {
+				a = start_point;
+			} else {
+				a = bezier_segments[ start_segment - 1 ].end_point;
+			}
+			b = bezier_segments[ start_segment ].start_handle;
+			c = bezier_segments[ start_segment ].end_handle;
+			d = bezier_segments[ start_segment ].end_point;
+
+			ret += get_length_of_bezier_line( a, b, c, d, start_0_to_1, 1.f, m );
+		}
+
+		for ( int i = start_segment + 1; i < end_segment; ++i ) {
+			a = bezier_segments[ i - 1 ].end_point;
+			b = bezier_segments[ i ].start_handle;
+			c = bezier_segments[ i ].end_handle;
+			d = bezier_segments[ i ].end_point;
+
+			ret += get_length_of_bezier_line( a, b, c, d, 0.f, 1.f, m );
+		}
+
+		{
+			a = bezier_segments[ end_segment - 1 ].end_point;
+			b = bezier_segments[ end_segment ].start_handle;
+			c = bezier_segments[ end_segment ].end_handle;
+			d = bezier_segments[ end_segment ].end_point;
+
+			ret += get_length_of_bezier_line( a, b, c, d, 0.f, end_0_to_1, m );
+
+			return ret;
+		}
+	}
+}
+
+bool road::is_point_in_road( const glm::vec2& p ) {
+	if ( !my_aabb.is_included( p ) ) {
+		return false;
+	}
+
+	glm::vec2 closest_p( 0.f, 0.f );
+
+	const float closest_t = get_closest_parameter_to_road( p, &closest_p );
+	const glm::vec2 der1 = sample_bezier_derivative_auto( 1, closest_t );
+	const glm::vec2 diff = closest_p - p;
+	const float dist = glm::length( diff );
+
+	const float side = glm::dot( rot_right( glm::normalize( der1 ) ), glm::normalize( diff ) );
+
+	if ( closest_t == 0 && glm::dot( glm::normalize( der1 ), glm::normalize( diff ) ) > 0 ) {
+		// on start of the road, if the diff vector points backwards
+		return false;
+	}
+
+	if ( closest_t == segment_count() && glm::dot( glm::normalize( der1 ), glm::normalize( diff ) ) < 0 ) {
+		// on end of the road, if the diff vector points forwards
+		return false;
+	}
+
+	if ( side > 0 && dist > right_width ) {
+		// right side, and distance outside of right width
+		return false;
+	}
+
+	if ( side < 0 && dist > left_width ) {
+		// left side, and distance within left width
+		return false;
+	}
+
+	return true;
 }

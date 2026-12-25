@@ -103,6 +103,10 @@ ogl_obj create_obj_from_mesh( const mesh& in_mesh ) {
 	glVertexArrayAttribBinding( gpu_obj.vao_id, 2, 0 );
 	glVertexArrayAttribFormat( gpu_obj.vao_id, 2, 2, GL_FLOAT, GL_FALSE, offsetof(vertex, uv) );
 
+	// vertex.tex_id
+	glEnableVertexArrayAttrib( gpu_obj.vao_id, 3 );
+	glVertexArrayAttribBinding( gpu_obj.vao_id, 3, 0 );
+	glVertexArrayAttribFormat( gpu_obj.vao_id, 3, 1, GL_FLOAT, GL_FALSE, offsetof(vertex, tex_id) );
 
 	glVertexArrayElementBuffer( gpu_obj.vao_id, gpu_obj.ibo_id );
 
@@ -314,7 +318,7 @@ float closest_bezier_param_to_point( const glm::vec2& a, const glm::vec2& b, con
 			const float middle_t = ( interval.x + interval.y ) / 2.f;
 			const float middle_m = metric( a, b, c, d, p, middle_t );
 
-			if ( std::abs( middle_m ) < 0.00001 ) {
+			if ( std::abs( middle_m ) < 0.001 ) {
 				hits.push_back( middle_t );
 				break;
 			}
@@ -580,6 +584,36 @@ std::string vec2_to_string( const glm::vec2& vec ) {
 	std::stringstream ss;
 	ss << "( " << vec.x << ", " << vec.y << " )";
 	return ss.str().c_str();
+}
+
+float get_length_of_bezier_line( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float& t0, const float& t1, const int& m ) {
+	//
+	// integral_t0_t1( || B'(t) ||2 dt )
+	// 
+	// x_0 = t0
+	// x_m = t1
+	// 
+	// h = ( t1 - t0 ) / m
+	// 
+	// x_k+1 = x_k + h
+	// 
+	// numerikus integrálás összetett trapézzal
+	// T_m(B') = ( t1 - t0 ) / ( 2m ) * ( B'(x_0) + 2sum_k:1_k:m-1( B'(x_k) ) + B'(x_m) )
+	//
+
+	const float h = ( t1 - t0 ) / static_cast< float >( m );
+
+	float t_m = 0.f;
+	t_m += glm::length( bezier_1der( a, b, c, d, t0 ) );
+	t_m += glm::length( bezier_1der( a, b, c, d, t1 ) );
+
+	for ( int k = 1; k <= m - 1; ++k ) {
+		float x_k = t0 + k * h;
+
+		t_m += 2.f * glm::length( bezier_1der( a, b, c, d, x_k ) );
+	}
+
+	return h / 2.f * t_m;
 }
 
 #pragma region modifier functions

@@ -28,30 +28,15 @@ void app::init_debug_callback() {
 }
 
 void app::init_shaders() {
-	test_shader = glCreateProgram();
-	attach_shader( test_shader, GL_VERTEX_SHADER, "shader/test.vert" );
-	attach_shader( test_shader, GL_FRAGMENT_SHADER, "shader/test.frag" );
-	link_program( test_shader );
-
 	ground_shader = glCreateProgram();
-	attach_shader( ground_shader, GL_VERTEX_SHADER, "shader/test.vert" );
-	attach_shader( ground_shader, GL_FRAGMENT_SHADER, "shader/ground.frag" );
+	attach_shader( ground_shader, GL_VERTEX_SHADER, "shader/2d_road/road.vert" );
+	attach_shader( ground_shader, GL_FRAGMENT_SHADER, "shader/2d_road/road.frag" );
 	link_program( ground_shader );
 
-	non_lit_ground_sdr_with_local_texturing = glCreateProgram();
-	attach_shader( non_lit_ground_sdr_with_local_texturing, GL_VERTEX_SHADER, "shader/2d_road/non_lit_ground_sdr_with_local_textures.vert" );
-	attach_shader( non_lit_ground_sdr_with_local_texturing, GL_FRAGMENT_SHADER, "shader/2d_road/non_lit_ground_sdr_with_local_textures.frag" );
-	link_program( non_lit_ground_sdr_with_local_texturing );
-	
-	outline_shader = glCreateProgram();
-	attach_shader( outline_shader, GL_VERTEX_SHADER, "shader/2d_road/non_lit_ground_sdr_with_local_textures.vert" );
-	attach_shader( outline_shader, GL_FRAGMENT_SHADER, "shader/2d_road/outline.frag" );
-	link_program( outline_shader );
-	
-	debug_shader = glCreateProgram();
-	attach_shader( debug_shader, GL_VERTEX_SHADER, "shader/2d_road/non_lit_ground_sdr_with_local_textures.vert" );
-	attach_shader( debug_shader, GL_FRAGMENT_SHADER, "shader/debug.frag" );
-	link_program( debug_shader );
+	marker_shader = glCreateProgram();
+	attach_shader( marker_shader, GL_VERTEX_SHADER, "shader/2d_road/marker.vert" );
+	attach_shader( marker_shader, GL_FRAGMENT_SHADER, "shader/2d_road/marker.frag" );
+	link_program( marker_shader );
 }
 
 void app::init_textures() {
@@ -75,12 +60,14 @@ void app::init_textures() {
 }
 
 void app::init_geometry() {
+	const float hgs = ground_size / 2.f;
+
 	mesh ground_gpu = {
 		std::vector<vertex>{
-			{ glm::vec3( 0.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 0.f ) },
-			{ glm::vec3( 0.f, 0.f, 1.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 0.f ) },
-			{ glm::vec3( 1.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 0.f ) },
-			{ glm::vec3( 1.f, 0.f, 1.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 0.f ) },
+			{ glm::vec3( -hgs, 0.f, -hgs ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( -hgs, -hgs ), 0.f },
+			{ glm::vec3( -hgs, 0.f,  hgs ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( -hgs,  hgs ), 0.f },
+			{ glm::vec3(  hgs, 0.f, -hgs ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2(  hgs, -hgs ), 0.f },
+			{ glm::vec3(  hgs, 0.f,  hgs ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2(  hgs,  hgs ), 0.f },
 		},
 		std::vector<GLuint>{
 			0, 1, 2,
@@ -91,10 +78,10 @@ void app::init_geometry() {
 
 	mesh marker_mesh = {
 		std::vector<vertex>{
-			{ glm::vec3( 0.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 0.f ) },
-			{ glm::vec3( 0.f, 0.f, 1.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 1.f ) },
-			{ glm::vec3( 1.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 1.f, 0.f ) },
-			{ glm::vec3( 1.f, 0.f, 1.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 1.f, 1.f ) },
+			{ glm::vec3( 0.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 0.f ), 100.f },
+			{ glm::vec3( 0.f, 0.f, 1.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 0.f, 1.f ), 100.f },
+			{ glm::vec3( 1.f, 0.f, 0.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 1.f, 0.f ), 100.f },
+			{ glm::vec3( 1.f, 0.f, 1.f ), glm::vec3( 0.f, 1.f, 0.f ), glm::vec2( 1.f, 1.f ), 100.f },
 	},
 		std::vector<GLuint>{
 			0, 1, 2,
@@ -125,15 +112,13 @@ bool app::init() {
 	new_road.set_position( -1, 0, glm::vec2( 0.f, 0.f ) );
 	new_road.extend_segment();
 	road_segments.push_back( new_road );
-	selected_road = 0;
 
-	road_segments[ selected_road ].regenerate_local_merged_lanes();
-	road_segments[ selected_road ].offset_setting = 0;
-	road_segments[ selected_road ].offset_setting_changed();
-	road_segments[ selected_road ].regenerate_road();
-	road_segments[ selected_road ].regenerate_markers();
-
-	tmp_select_road( selected_road );
+	tmp_select_road( 0 );
+	road_segments[ 0 ].regenerate_local_merged_lanes();
+	road_segments[ 0 ].offset_setting_changed();
+	road_segments[ 0 ].regenerate_road();
+	road_segments[ 0 ].regenerate_markers();
+	tmp_select_road( -1 );
 
 	tmp_closest_marker = marker();
 	tmp_closest_marker.set_offset( glm::vec2( -.5f, -.5f ) );
@@ -144,10 +129,8 @@ bool app::init() {
 
 #pragma region cleanup
 void app::clean_shaders() {
-	glDeleteProgram( test_shader );
 	glDeleteProgram( ground_shader );
-	glDeleteProgram( non_lit_ground_sdr_with_local_texturing );
-	glDeleteProgram( outline_shader );
+	glDeleteProgram( marker_shader );
 }
 
 void app::clean_textures() {
@@ -266,20 +249,26 @@ void app::draw_ogl_obj( const ogl_obj& in_ogl_obj, const glm::mat4& world_mtx ) 
 
 void app::render_ground() {
 	glUseProgram( ground_shader );
+	glBindSampler( 0, pixel_2d_sampler_id );
 
 	set_common_uniforms();
 
-	draw_ogl_obj( ground, glm::scale( glm::translate( glm::mat4( 1.f ), glm::vec3( -.5f, 0.f, -.5f ) * ground_size ), glm::vec3( 1.f, 1.f, 1.f) * ground_size ) );
+	glBindTextureUnit( 0, test_texture_id );
+	glUniform1i( uniform_location( "test_texture" ), 0 );
+	glUniform1f( uniform_location( "tex_scale" ), 4.f * std::floor( camera_dist / 30.f ) + 4.f );
+
+	draw_ogl_obj( ground, glm::mat4( 1.f ) );
 }
 
 void app::render_all_markers() {
-	glUseProgram( non_lit_ground_sdr_with_local_texturing );
+	glUseProgram( marker_shader );
 	glBindSampler( 0, pixel_2d_sampler_id );
 
 	set_common_uniforms();
 
 	glBindTextureUnit( 0, marker_texture_id );
 	glUniform1i( uniform_location( "used_texture" ), 0 );
+	glUniform1f( uniform_location( "highlight_amount" ), 0.2f );
 
 	float scale = camera_dist * marker_relative_scale * camera_fov_y_degrees / 90.f;
 
@@ -317,13 +306,14 @@ void app::render_all_markers() {
 }
 
 void app::render_selected_marker() {
-	glUseProgram( outline_shader );
+	glUseProgram( marker_shader );
 	glBindSampler( 0, pixel_2d_sampler_id );
 
 	set_common_uniforms();
 
 	glBindTextureUnit( 0, marker_texture_id );
 	glUniform1i( uniform_location( "used_texture" ), 0 );
+	glUniform1f( uniform_location( "highlight_amount" ), 0.2f );
 
 	float scale = camera_dist * marker_relative_scale * camera_fov_y_degrees / 90.f;
 
@@ -342,16 +332,28 @@ void app::render_selected_marker() {
 }
 
 void app::render_all_roads() {
-	glUseProgram( test_shader );
+	glUseProgram( ground_shader );
 	glBindSampler( 0, pixel_2d_sampler_id );
 
 	set_common_uniforms();
 
 	glBindTextureUnit( 0, test_texture_id );
 	glUniform1i( uniform_location( "test_texture" ), 0 );
+	glUniform1f( uniform_location( "tex_scale" ), 2.5f );
 
-	for ( road& current_road : road_segments ) {
+	int i = 0;
+	for ( const road& current_road : road_segments ) {
+		if ( i == selected_road && current_road.road_export.valid ) {
+			GLfloat line_width;
+			glGetFloatv( GL_LINE_WIDTH, &line_width );
+			glLineWidth( 10.f );
+
+			draw_ogl_obj( current_road.road_export.outline_gpu, glm::mat4( 1.0f ) );
+
+			glLineWidth( line_width );
+		}
 		draw_ogl_obj( current_road.road_export.road_gpu, glm::mat4( 1.0f ) );
+		++i;
 	}
 }
 
@@ -443,12 +445,10 @@ void app::render_info_window() {
 
 	ImGui::Separator();
 
-	if ( ImGui::SliderInt( "Selected road", &selected_road, -1, ( int )road_segments.size() - 1 ) ) {
-		selected_marker = nullptr;
-		tmp_select_road( selected_road );
-	}
 	if ( selected_road != -1 && ImGui::CollapsingHeader( "road" ) ) {
 		road& current_road = road_segments[ selected_road ];
+		ImGui::Text( "Road Length: %f", current_road.full_length );
+
 		ImGui::Checkbox( "markers Shown", &current_road.markers_shown );
 
 		ImGui::SameLine();
@@ -456,7 +456,7 @@ void app::render_info_window() {
 			road_segments[ selected_road ].regenerate_road();
 		}
 
-		if ( ImGui::SliderInt( "road Offset Setting", &current_road.offset_setting, 0, current_road.get_offset_setting_option_count() ) ) {
+		if ( ImGui::SliderInt( "Road Offset Setting", &current_road.offset_setting, 0, current_road.get_offset_setting_option_count() ) ) {
 			current_road.offset_setting_changed();
 			current_road.regenerate_road( tmp_road_lowres );
 		}
@@ -575,9 +575,11 @@ void app::render_selected_road_lane_editor_gui() {
 					dirty = true;
 				}
 
+				ImGui::BeginDisabled( true );
 				if ( ImGui::Checkbox( "Raised", &edited_lane.raised ) ) {
 					dirty = true;
 				}
+				ImGui::EndDisabled();
 			} else {
 				ImGui::CloseCurrentPopup();	
 			}
@@ -661,7 +663,21 @@ void app::mouse_down( const SDL_MouseButtonEvent& event ) {
 	case modifier::ctrl_alt_shift:
 		if ( event.button == SDL_BUTTON_RIGHT ) {
 			selected_marker = nullptr;
-			selected_road = -1;
+			tmp_select_road( -1 );
+		}
+		break;
+	case modifier::shift:
+		if ( event.button == SDL_BUTTON_LEFT && load_mouse_ground_pos_into_vector() ) {
+			tmp_select_road( -1 );
+			int i = 0;
+			for ( road& current_road : road_segments ) {
+				if ( current_road.is_point_in_road( mouse_ground_intersection ) ) {
+					deselect_marker();
+					tmp_select_road( i );
+					break;
+				}
+				++i;
+			}
 		}
 		break;
 	}

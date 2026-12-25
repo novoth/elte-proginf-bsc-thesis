@@ -48,8 +48,12 @@ struct bezier_segment {
 struct road_exp {
 	mesh road_mesh;
 	std::vector< marker > markers;
-
+	mesh outline_mesh;
+	
+	ogl_obj outline_gpu;
 	ogl_obj road_gpu;
+	
+	bool valid = false;
 };
 
 class road
@@ -91,17 +95,19 @@ public:
 	void offset_setting_changed();
 
 	float get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret );
+	float get_centerline_length_of_road( const float& from_t, const float& to_t );
+	bool is_point_in_road( const glm::vec2& p );
 
 	std::function< void() > deselect_marker_callback = nullptr;
 
 
-	int offset_setting = 0;
+	int offset_setting = 1;
 	float left_width = 0.f;
 	float right_width = 0.f;
+
+	float full_length = 0.f;
 private:
 	float left_offset = 0.f;
-
-	glm::vec2 stored_uv = glm::vec2( 0.f, 0.f );
 
 	std::vector< lane > local_merged_lanes = {};
 
@@ -118,7 +124,7 @@ private:
 	void draw_quad_into_line_mesh( std::vector< GLuint >& indices, std::vector< vertex >& vertices, const glm::vec2& point_a, const glm::vec2& point_b, const glm::vec2& point_c, const glm::vec2& point_d, const glm::vec3& color );
 	void marker_moved_callback( marker_moved_arg arg );
 
-	const glm::vec3 aabb_outline_color = glm::vec3( 187, 217, 157 ) / 255.f;
-	const glm::vec3 not_allowed_vertex_color = glm::vec3( 255, 0, 0 ) / 255.f;
-	const glm::vec3 allowed_vertex_color = glm::vec3( 51, 51, 49 ) / 255.f;
+	const glm::vec3 aabb_outline_color = glm::vec3(121, 186, 240) / 255.f;
+	const glm::vec3 not_allowed_vertex_color = glm::vec3( 252, 247, 243 ) / 255.f;
+	const glm::vec3 allowed_vertex_color = glm::vec3(121, 186, 240) / 255.f;
 };

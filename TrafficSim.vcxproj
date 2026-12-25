@@ -37,14 +37,10 @@
     <ClInclude Include="src\util\u_ogl.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="shader\2d_road\non_lit_ground_sdr_with_local_textures.frag" />
-    <None Include="shader\2d_road\non_lit_ground_sdr_with_local_textures.vert" />
-    <None Include="shader\2d_road\outline.frag" />
-    <None Include="shader\2d_road\outline.vert" />
-    <None Include="shader\debug.frag" />
-    <None Include="shader\ground.frag" />
-    <None Include="shader\test.frag" />
-    <None Include="shader\test.vert" />
+    <None Include="shader\2d_road\road.frag" />
+    <None Include="shader\2d_road\road.vert" />
+    <None Include="shader\2d_road\marker.frag" />
+    <None Include="shader\2d_road\marker.vert" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="asset\atlas.png" />
