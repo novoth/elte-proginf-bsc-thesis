@@ -120,8 +120,8 @@ bool app::init() {
 	road_segments[ 0 ].regenerate_markers();
 	tmp_select_road( -1 );
 
-	tmp_closest_marker = marker();
 	tmp_closest_marker.set_offset( glm::vec2( -.5f, -.5f ) );
+	tmp_closest_marker.multiply_color = glm::vec3( 1.f, 1.f, 1.f );
 
 	return true;
 }
@@ -190,8 +190,9 @@ marker* app::get_nearest_marker( const glm::vec2& nearest_to, const float& max_r
 	float min_sqr_dist = max_radius * max_radius;
 	marker* min_marker = nullptr;
 
+	int i = 0;
 	for ( road& current_road : road_segments ) {
-		if ( !current_road.markers_shown ) { continue; }
+		if ( i != selected_road && !current_road.force_markers_shown ) { continue; }
 		for ( marker& current_marker : current_road.road_export.markers ) {
 			glm::vec2 marker_ground_pos = current_marker.get_ground_pos();
 			float x = marker_ground_pos.x + .5f - nearest_to.x;
@@ -204,6 +205,7 @@ marker* app::get_nearest_marker( const glm::vec2& nearest_to, const float& max_r
 				min_sqr_dist = sqr_dist;
 			}
 		}
+		++i;
 	}
 
 	return min_marker;
@@ -274,10 +276,13 @@ void app::render_all_markers() {
 
 	const glm::mat4 preprocess_mtx = glm::translate( glm::mat4( 1.f ), vec2_to_vec3_y0( -tmp_closest_marker.get_offset() ) ) * glm::rotate( glm::mat4( 1.f ), marker_rotate_time, glm::vec3( 0.f, 1.f, 0.f ) ) * glm::translate( glm::mat4( 1.f ), vec2_to_vec3_y0( tmp_closest_marker.get_offset() ) );
 
+	int i = 0;
 	for ( road& current_road : road_segments ) {
-		if ( !current_road.markers_shown ) { continue; }
+		if ( i != selected_road && !current_road.force_markers_shown ) { continue; }
 		for ( marker& current_marker : current_road.road_export.markers ) {
 			if ( &current_marker == selected_marker ) { continue; }
+
+			glUniform3fv( uniform_location( "mult_color" ), 1, glm::value_ptr( current_marker.multiply_color ) );
 
 			glm::vec2 marker_ground_pos = current_marker.get_base_pos() + current_marker.get_offset() * scale;
 			glm::mat4 current_marker_world_mtx(
@@ -289,6 +294,7 @@ void app::render_all_markers() {
 
 			draw_ogl_obj( marker_gpu, current_marker_world_mtx * preprocess_mtx );
 		}
+		++i;
 	}
 
 	if ( middle_mouse_held ) {
@@ -300,6 +306,8 @@ void app::render_all_markers() {
 			glm::vec4( 0.f, 0.f, held_scale, 0.f ),
 			glm::vec4( marker_ground_pos.x, 0.f, marker_ground_pos.y, 1.f )
 		);
+
+		glUniform3fv( uniform_location( "mult_color" ), 1, glm::value_ptr( tmp_closest_marker.multiply_color ) );
 
 		draw_ogl_obj( marker_gpu, current_marker_world_mtx * preprocess_mtx );
 	}
@@ -314,6 +322,7 @@ void app::render_selected_marker() {
 	glBindTextureUnit( 0, marker_texture_id );
 	glUniform1i( uniform_location( "used_texture" ), 0 );
 	glUniform1f( uniform_location( "highlight_amount" ), 0.2f );
+	glUniform3fv( uniform_location( "mult_color" ), 1, glm::value_ptr( selected_marker->multiply_color ) );
 
 	float scale = camera_dist * marker_relative_scale * camera_fov_y_degrees / 90.f;
 
@@ -449,7 +458,7 @@ void app::render_info_window() {
 		road& current_road = road_segments[ selected_road ];
 		ImGui::Text( "Road Length: %f", current_road.full_length );
 
-		ImGui::Checkbox( "markers Shown", &current_road.markers_shown );
+		ImGui::Checkbox( "Force Markers Shown", &current_road.force_markers_shown );
 
 		ImGui::SameLine();
 		if ( ImGui::Button( "Regenerate" ) ) {
@@ -607,6 +616,17 @@ void app::keyboard_down( const SDL_KeyboardEvent& event ) {
 		key_mod_set( key_modifier, modifier::shift );
 	} else if ( event.key == SDLK_F1 ) {
 		show_imgui = !show_imgui;
+	} else if ( event.key == SDLK_SPACE ) {
+		if ( selected_road != -1 && load_mouse_ground_pos_into_vector() ) {
+			road_segments[ selected_road ].split_at_param( road_segments[ selected_road ].get_closest_parameter_to_road( mouse_ground_intersection, nullptr ) );
+		}
+	} else if ( event.key == SDLK_M ) {
+		if ( selected_road != -1 && load_mouse_ground_pos_into_vector() ) {
+			selected_marker = get_nearest_marker( mouse_ground_intersection, marker_grab_radius );
+			if ( selected_marker ) {
+				road_segments[ selected_road ].merge_at_marker( *selected_marker );
+			}
+		}
 	}
 }
 

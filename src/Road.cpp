@@ -137,7 +137,7 @@ void road::marker_moved_callback( marker_moved_arg arg ) {
 					glm::vec2 other_handle_diff = ( current_marker.get_base_pos() - pivot_pos );
 	
 					glm::vec2 diff = glm::normalize( pivot_pos - moved_marker_pos );
-					current_marker.set_base_pos( pivot_pos + diff * glm::length( pivot_pos - moved_marker_pos ), false );
+					current_marker.set_base_pos( pivot_pos + diff * glm::length( other_handle_diff ), false );
 	
 					break;
 				}
@@ -172,7 +172,7 @@ void road::marker_moved_callback( marker_moved_arg arg ) {
 					glm::vec2 other_handle_diff = ( current_marker.get_base_pos() - pivot_pos );
 	
 					glm::vec2 diff = glm::normalize( pivot_pos - moved_marker_pos );
-					current_marker.set_base_pos( pivot_pos + diff * glm::length( pivot_pos - moved_marker_pos ), false );
+					current_marker.set_base_pos( pivot_pos + diff * glm::length( other_handle_diff ), false );
 
 					break;
 				}
@@ -668,6 +668,7 @@ void road::offset_setting_changed() {
 float road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) {
 	float min_sqr_dist = -1.f;
 	float closest_t = -1.f;
+	int closest_t_segment = -1;
 	glm::vec2 closest_point = glm::vec2( 0.f );
 	for ( int i = 0; i < static_cast< int >( bezier_segments.size() ); ++i ) {
 		glm::vec2 a = start_point;
@@ -686,13 +687,16 @@ float road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) 
 		if ( min_sqr_dist == -1 || current_sqr_dist < min_sqr_dist ) {
 			min_sqr_dist = current_sqr_dist;
 			closest_t = current_t;
+			closest_t_segment = i;
 			closest_point = current_point;
 		}
 	}
 
-	*ret = closest_point;
+	if ( ret ) {
+		*ret = closest_point;
+	}
 
-	return closest_t;
+	return closest_t + static_cast< float >( closest_t_segment );
 }
 
 float road::get_centerline_length_of_road( const float& from_t, const float& to_t ) {
@@ -819,4 +823,92 @@ bool road::is_point_in_road( const glm::vec2& p ) {
 	}
 
 	return true;
+}
+
+void road::split_at_param( const float& t ) {
+	const int segment_idx = static_cast< int >( std::floor( t ) );
+
+	if ( segment_idx == segment_count() ) {
+		return;
+	}
+
+	const float split_t = t - static_cast< float >( segment_idx );
+
+	const float epsilon = 0.001f;
+	if ( split_t < epsilon || split_t > 1.f - epsilon ) {
+		return;
+	}
+
+	glm::vec2 a = start_point;
+	if ( segment_idx > 0 ) {
+		a = bezier_segments[ segment_idx - 1 ].end_point;
+	}
+	const glm::vec2 b = bezier_segments[ segment_idx ].start_handle;
+	const glm::vec2 c = bezier_segments[ segment_idx ].end_handle;
+	const glm::vec2 d = bezier_segments[ segment_idx ].end_point;
+
+	const glm::vec2 c_ab = a + split_t * ( b - a );
+	const glm::vec2 c_bc = b + split_t * ( c - b );
+	const glm::vec2 c_cd = c + split_t * ( d - c );
+
+	const glm::vec2 c_abc = c_ab + split_t * ( c_bc - c_ab );
+	const glm::vec2 c_bcd = c_bc + split_t * ( c_cd - c_bc );
+
+	const glm::vec2 c_abcd = c_abc + split_t * ( c_bcd - c_abc );
+
+	const glm::vec2 sh_1 = c_ab;
+	const glm::vec2 eh_1 = c_abc;
+	const glm::vec2 ep_1 = c_abcd;
+
+	const glm::vec2 sh_2 = c_bcd;
+	const glm::vec2 eh_2 = c_cd;
+	const glm::vec2 ep_2 = d;
+
+	bezier_segments.erase( bezier_segments.begin() + segment_idx );
+	bezier_segments.insert( bezier_segments.begin() + segment_idx, bezier_segment( sh_1, eh_1, ep_1 ) );
+	bezier_segments.insert( bezier_segments.begin() + segment_idx + 1, bezier_segment( sh_2, eh_2, ep_2 ) );
+
+	regenerate_markers();
+}
+
+void road::merge_at_marker( marker& in_marker ) {
+	if ( in_marker.get_road_connection() != this ) {
+		std::cout << "Marker is not connected to the specified road!" << std::endl;
+		return;
+	}
+
+	marker_id id = in_marker.get_id();
+
+	unsigned int segment_id = 0;
+	unsigned int point_id = 0;
+
+	read_marker_id( id, segment_id, point_id );
+
+	if ( segment_id == 0 && point_id <= 1 ) {
+		return;
+	}
+
+	if ( segment_id == segment_count() - 1 && point_id >= 2 ) {
+		return;
+	}
+
+	int segment_idx_of_road_point = segment_id;
+	if ( point_id == 1 ) {
+		segment_idx_of_road_point -= 1;
+	}
+
+	const glm::vec2 sh = bezier_segments[ segment_idx_of_road_point ].start_handle;
+	const glm::vec2 eh = bezier_segments[ segment_idx_of_road_point + 1 ].end_handle;
+	const glm::vec2 ep = bezier_segments[ segment_idx_of_road_point + 1 ].end_point;
+
+	bezier_segments.erase( bezier_segments.begin() + segment_idx_of_road_point + 1 );
+	bezier_segments.erase( bezier_segments.begin() + segment_idx_of_road_point );
+
+	if ( deselect_marker_callback ) {
+		deselect_marker_callback();
+	}
+	bezier_segments.insert( bezier_segments.begin() + segment_idx_of_road_point, bezier_segment( sh, eh, ep ) );
+
+	regenerate_markers();
+	regenerate_road();
 }

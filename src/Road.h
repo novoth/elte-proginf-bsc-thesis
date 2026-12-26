@@ -82,7 +82,7 @@ public:
 
 	road_exp road_export;
 
-	bool markers_shown = true;
+	bool force_markers_shown = false;
 
 	void extend_segment( bool from_front = false );
 	void remove_segment( bool from_front = false );
@@ -100,6 +100,8 @@ public:
 
 	std::function< void() > deselect_marker_callback = nullptr;
 
+	void split_at_param( const float& t );
+	void merge_at_marker( marker& in_marker );
 
 	int offset_setting = 1;
 	float left_width = 0.f;

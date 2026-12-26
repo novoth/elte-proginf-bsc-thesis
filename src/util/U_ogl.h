@@ -130,6 +130,7 @@ struct marker {
 	
 	road* get_road_connection() { return road_connection; }
 
+	glm::vec3 multiply_color = glm::vec3( 1.f, 0.796f, 0.f );
 private:
 	road* road_connection;
 	marker_id notify_id;
