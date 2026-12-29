@@ -52,6 +52,8 @@ struct road_exp {
 	
 	ogl_obj outline_gpu;
 	ogl_obj road_gpu;
+
+	std::vector< glm::vec2 > outline_circular_linestrip;
 	
 	bool valid = false;
 };
@@ -68,7 +70,7 @@ public:
 	glm::vec2 sample_bezier_derivative_auto( const int& derivative, const float& t );
 	std::vector<marker> get_road_markers();
 
-	void set_position( const int segment_idx, const int point_inside_segment, const glm::vec2 new_position );
+	void set_start_position( const glm::vec2& pos );
 
 	int segment_count() const { return ( int )bezier_segments.size(); };
 
@@ -103,6 +105,8 @@ public:
 	void split_at_param( const float& t );
 	void merge_at_marker( marker& in_marker );
 
+	axis_aligned_bounding_box get_aabb() { return axis_aligned_bounding_box( aabb ); }
+
 	int offset_setting = 1;
 	float left_width = 0.f;
 	float right_width = 0.f;
@@ -114,7 +118,7 @@ private:
 	std::vector< lane > local_merged_lanes = {};
 
 	int id;
-	axis_aligned_bounding_box my_aabb;
+	axis_aligned_bounding_box aabb;
 
 	// Point (P), Handle (H) structure:
 	// (Start)->P ( H H P ) * ( n + 1 )

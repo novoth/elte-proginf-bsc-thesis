@@ -481,11 +481,20 @@ glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec ) {
 	return glm::vec3( vec.x, 0.f, vec.y );
 }
 
-std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max ) {
+std::vector< glm::vec2 > get_linestrip_self_intersections( const std::vector< glm::vec2 >& linestrip, const int& max ) {
+	return get_multi_linestrips_intersections( { linestrip }, max );
+}
+
+std::vector< glm::vec2 > get_multi_linestrips_intersections( const std::vector< std::vector< glm::vec2 > >& combined_linestrips_list, const int& max ) {
 	const float e = 0.0001f;
 
+	int segment_reserve_c = 0;
+	for ( const std::vector< glm::vec2 >& linestrip : combined_linestrips_list ) {
+		segment_reserve_c += static_cast< int >( linestrip.size() ) - 1;
+	}
+
 	std::vector< vec_pair > segments = {};
-	segments.reserve( combined_linestrip.size() - 1 );
+	segments.reserve( segment_reserve_c );
 
 	std::vector< vec_pair* > open_pairs = {};
 
@@ -495,15 +504,17 @@ std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< g
 	std::vector< glm::vec2 > intersections = {};
 	
 	int global_id = 0;
-	for ( int i = 1; i < static_cast< int >( combined_linestrip.size() ); ++i ) {
-		segments.emplace_back( global_id, combined_linestrip[ i - 1 ], combined_linestrip[ i ] );
+	for ( const std::vector< glm::vec2 >& current_linestrip : combined_linestrips_list ) {
+		for ( int i = 1; i < static_cast< int >( current_linestrip.size() ); ++i ) {
+			segments.emplace_back( global_id, current_linestrip[ i - 1 ], current_linestrip[ i ] );
 
-		vec_pair* pair_pointer = &segments.back();
+			vec_pair* pair_pointer = &segments.back();
 
-		start_segments.insert( pair_pointer );
-		end_segments.insert( pair_pointer );
+			start_segments.insert( pair_pointer );
+			end_segments.insert( pair_pointer );
 
-		++global_id;
+			++global_id;
+		}
 	}
 	
 	while ( !start_segments.empty() || !end_segments.empty() ) {

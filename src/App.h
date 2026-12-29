@@ -67,13 +67,15 @@ private:
 	void render_selected_marker();
 	void render_all_roads();
 
+	void check_all_road_intersections();
+
 	const float ground_size = 1000.f;
 	marker tmp_closest_marker;
 	
 	void tmp_select_road( const int& new_selected_road );
 
 // ===== road Manipulation =====
-	std::vector<road> road_segments = {};
+	std::vector< std::unique_ptr< road > > road_segments = {};
 	marker* selected_marker = nullptr;
 	int selected_road = -1;
 	const float tmp_road_resolution = 0.01f;
@@ -81,6 +83,8 @@ private:
 
 	int generate_road_id();
 	int global_road_id = 0;
+
+	std::vector< marker > roads_intersections_markers = {};
 
 // ===== Render Stats =====
 	int triangles_rendered = 0;

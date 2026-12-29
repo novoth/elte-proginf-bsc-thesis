@@ -107,18 +107,15 @@ bool app::init() {
 	init_geometry();
 
 	// tmp road generation
-	road new_road = road( generate_road_id() );
-	new_road.deselect_marker_callback = [ this ]() { deselect_marker(); };
-	new_road.set_position( -1, 0, glm::vec2( 0.f, 0.f ) );
-	new_road.extend_segment();
-	road_segments.push_back( new_road );
-
-	tmp_select_road( 0 );
-	road_segments[ 0 ].regenerate_local_merged_lanes();
-	road_segments[ 0 ].offset_setting_changed();
-	road_segments[ 0 ].regenerate_road();
-	road_segments[ 0 ].regenerate_markers();
-	tmp_select_road( -1 );
+	road_segments.push_back( std::make_unique< road >( generate_road_id() ) );
+	road& placed_road = *road_segments.back();
+	placed_road.deselect_marker_callback = [ this ]() { deselect_marker(); };
+	placed_road.set_start_position( mouse_ground_intersection );
+	placed_road.extend_segment();
+	placed_road.regenerate_local_merged_lanes();
+	placed_road.regenerate_markers();
+	placed_road.offset_setting_changed();
+	placed_road.regenerate_road();
 
 	tmp_closest_marker.set_offset( glm::vec2( -.5f, -.5f ) );
 	tmp_closest_marker.multiply_color = glm::vec3( 1.f, 1.f, 1.f );
@@ -141,7 +138,8 @@ void app::clean_textures() {
 
 void app::clean_geometry() {
 	clean_ogl_obj( ground );
-	for ( road& current_road : road_segments ) {
+	for ( const std::unique_ptr< road >& ptr : road_segments ) {
+		road& current_road = *ptr;
 		clean_ogl_obj( current_road.road_export.road_gpu );
 	}
 }
@@ -176,7 +174,7 @@ void app::update( const float dt ) {
 	if ( middle_mouse_held && selected_road != -1 ) {
 		load_mouse_ground_pos_into_vector();
 		glm::vec2 closest_pos = glm::vec2( -3.f, -3.f );
-		road_segments[ selected_road ].get_closest_parameter_to_road( mouse_ground_intersection, &closest_pos );
+		road_segments[ selected_road ]->get_closest_parameter_to_road( mouse_ground_intersection, &closest_pos );
 		tmp_closest_marker.set_base_pos( closest_pos );
 	}
 }
@@ -191,8 +189,13 @@ marker* app::get_nearest_marker( const glm::vec2& nearest_to, const float& max_r
 	marker* min_marker = nullptr;
 
 	int i = 0;
-	for ( road& current_road : road_segments ) {
-		if ( i != selected_road && !current_road.force_markers_shown ) { continue; }
+	for ( const std::unique_ptr< road >& ptr : road_segments ) {
+		road& current_road = *ptr;
+		if ( i != selected_road && !current_road.force_markers_shown ) {
+			++i;
+			continue;
+		}
+
 		for ( marker& current_marker : current_road.road_export.markers ) {
 			glm::vec2 marker_ground_pos = current_marker.get_ground_pos();
 			float x = marker_ground_pos.x + .5f - nearest_to.x;
@@ -218,15 +221,38 @@ bool app::load_mouse_ground_pos_into_vector() {
 void app::deselect_marker() {
 	selected_marker = nullptr;
 }
+
+void app::check_all_road_intersections() {
+	std::vector< std::vector< glm::vec2 > > all_outlines = {};
+
+	for ( const std::unique_ptr< road >& ptr : road_segments ) {
+		road& current_road = *ptr;
+
+		all_outlines.emplace_back( current_road.road_export.outline_circular_linestrip );
+	}
+
+	std::vector< glm::vec2 > intersections = get_multi_linestrips_intersections( all_outlines );
+
+	roads_intersections_markers.clear();
+	for ( const glm::vec2& current_intersection : intersections ) {
+		marker current_marker = marker();
+		current_marker.set_base_pos( current_intersection );
+		current_marker.set_offset( glm::vec2( -.5f, -.5f ) );
+		current_marker.multiply_color = glm::vec3( .8f, .2f, .2f );
+		current_marker.set_id( fill_marker_id( 0, 0 ) );
+		current_marker.lock();
+
+		roads_intersections_markers.emplace_back( current_marker );
+	}
+	std::cout << std::endl;
+}
 #pragma endregion
 
 void app::tmp_select_road( const int& new_selected_road ) {
 	selected_road = new_selected_road;
 	if ( selected_road == -1 ) { return; }
 
-	for ( marker& current_marker : road_segments[ selected_road ].road_export.markers ) {
-		current_marker.set_offset( glm::vec2( -.5f, -.5f ) );
-	}
+	road_segments[ selected_road ]->regenerate_markers();
 }
 
 #pragma region rendering
@@ -277,8 +303,13 @@ void app::render_all_markers() {
 	const glm::mat4 preprocess_mtx = glm::translate( glm::mat4( 1.f ), vec2_to_vec3_y0( -tmp_closest_marker.get_offset() ) ) * glm::rotate( glm::mat4( 1.f ), marker_rotate_time, glm::vec3( 0.f, 1.f, 0.f ) ) * glm::translate( glm::mat4( 1.f ), vec2_to_vec3_y0( tmp_closest_marker.get_offset() ) );
 
 	int i = 0;
-	for ( road& current_road : road_segments ) {
-		if ( i != selected_road && !current_road.force_markers_shown ) { continue; }
+	for ( const std::unique_ptr< road >& ptr : road_segments ) {
+		road& current_road = *ptr;
+		if ( i != selected_road && !current_road.force_markers_shown ) {
+			++i;
+			continue;
+		}
+		
 		for ( marker& current_marker : current_road.road_export.markers ) {
 			if ( &current_marker == selected_marker ) { continue; }
 
@@ -296,9 +327,26 @@ void app::render_all_markers() {
 		}
 		++i;
 	}
+	
+	const float held_scale = scale / 2.f;
+
+	for ( marker& current_marker : roads_intersections_markers ) {
+		if ( &current_marker == selected_marker ) { continue; }
+
+		glUniform3fv( uniform_location( "mult_color" ), 1, glm::value_ptr( current_marker.multiply_color ) );
+
+		glm::vec2 marker_ground_pos = current_marker.get_base_pos() + current_marker.get_offset() * held_scale;
+		glm::mat4 current_marker_world_mtx(
+			glm::vec4( held_scale, 0.f, 0.f, 0.f ),
+			glm::vec4( 0.f, held_scale, 0.f, 0.f ),
+			glm::vec4( 0.f, 0.f, held_scale, 0.f ),
+			glm::vec4( marker_ground_pos.x, 0.f, marker_ground_pos.y, 1.f )
+		);
+
+		draw_ogl_obj( marker_gpu, current_marker_world_mtx * preprocess_mtx );
+	}
 
 	if ( middle_mouse_held ) {
-		const float held_scale = scale / 2.f;
 		glm::vec2 marker_ground_pos = tmp_closest_marker.get_base_pos() + tmp_closest_marker.get_offset() * held_scale;
 		glm::mat4 current_marker_world_mtx(
 			glm::vec4( held_scale, 0.f, 0.f, 0.f ),
@@ -351,7 +399,8 @@ void app::render_all_roads() {
 	glUniform1f( uniform_location( "tex_scale" ), 2.5f );
 
 	int i = 0;
-	for ( const road& current_road : road_segments ) {
+	for ( const std::unique_ptr< road >& ptr : road_segments ) {
+		road& current_road = *ptr;
 		if ( i == selected_road && current_road.road_export.valid ) {
 			GLfloat line_width;
 			glGetFloatv( GL_LINE_WIDTH, &line_width );
@@ -455,14 +504,14 @@ void app::render_info_window() {
 	ImGui::Separator();
 
 	if ( selected_road != -1 && ImGui::CollapsingHeader( "road" ) ) {
-		road& current_road = road_segments[ selected_road ];
+		road& current_road = *road_segments[ selected_road ];
 		ImGui::Text( "Road Length: %f", current_road.full_length );
 
 		ImGui::Checkbox( "Force Markers Shown", &current_road.force_markers_shown );
 
 		ImGui::SameLine();
 		if ( ImGui::Button( "Regenerate" ) ) {
-			road_segments[ selected_road ].regenerate_road();
+			road_segments[ selected_road ]->regenerate_road();
 		}
 
 		if ( ImGui::SliderInt( "Road Offset Setting", &current_road.offset_setting, 0, current_road.get_offset_setting_option_count() ) ) {
@@ -483,7 +532,7 @@ void app::render_selected_road_lane_editor_gui() {
 	}
 
 	if ( ImGui::CollapsingHeader( "lanes" ) ) {
-		std::vector< lane >& lanes = road_segments[ selected_road ].lanes;
+		std::vector< lane >& lanes = road_segments[ selected_road ]->lanes;
 
 		bool dirty = false;
 
@@ -599,7 +648,7 @@ void app::render_selected_road_lane_editor_gui() {
 		}
 
 		if ( dirty ) {
-			road_segments[ selected_road ].regenerate_road( tmp_road_lowres );
+			road_segments[ selected_road ]->regenerate_road( tmp_road_lowres );
 		}
 	}
 }
@@ -618,14 +667,33 @@ void app::keyboard_down( const SDL_KeyboardEvent& event ) {
 		show_imgui = !show_imgui;
 	} else if ( event.key == SDLK_SPACE ) {
 		if ( selected_road != -1 && load_mouse_ground_pos_into_vector() ) {
-			road_segments[ selected_road ].split_at_param( road_segments[ selected_road ].get_closest_parameter_to_road( mouse_ground_intersection, nullptr ) );
+			road_segments[ selected_road ]->split_at_param( road_segments[ selected_road ]->get_closest_parameter_to_road( mouse_ground_intersection, nullptr ) );
 		}
 	} else if ( event.key == SDLK_M ) {
 		if ( selected_road != -1 && load_mouse_ground_pos_into_vector() ) {
 			selected_marker = get_nearest_marker( mouse_ground_intersection, marker_grab_radius );
 			if ( selected_marker ) {
-				road_segments[ selected_road ].merge_at_marker( *selected_marker );
+				road_segments[ selected_road ]->merge_at_marker( *selected_marker );
 			}
+		}
+	} else if ( event.key == SDLK_N && load_mouse_ground_pos_into_vector() ) {
+
+		road_segments.push_back( std::make_unique< road >( generate_road_id() ) );
+		road& placed_road = *road_segments.back();
+		placed_road.deselect_marker_callback = [ this ]() { deselect_marker(); };
+		placed_road.set_start_position( mouse_ground_intersection );
+		placed_road.extend_segment();
+		placed_road.regenerate_local_merged_lanes();
+		placed_road.regenerate_markers();
+		placed_road.offset_setting_changed();
+		placed_road.regenerate_road();
+	} else if ( event.key == SDLK_C ) {
+		check_all_road_intersections();
+	} else if ( event.key == SDLK_BACKSPACE ) {
+		if ( selected_road >= 0 && selected_road < static_cast< int >( road_segments.size() ) ) {
+			deselect_marker();
+			road_segments.erase( road_segments.begin() + selected_road );
+			tmp_select_road( -1 );
 		}
 	}
 }
@@ -690,7 +758,8 @@ void app::mouse_down( const SDL_MouseButtonEvent& event ) {
 		if ( event.button == SDL_BUTTON_LEFT && load_mouse_ground_pos_into_vector() ) {
 			tmp_select_road( -1 );
 			int i = 0;
-			for ( road& current_road : road_segments ) {
+			for ( const std::unique_ptr< road >& ptr : road_segments ) {
+				road& current_road = *ptr;
 				if ( current_road.is_point_in_road( mouse_ground_intersection ) ) {
 					deselect_marker();
 					tmp_select_road( i );
@@ -708,8 +777,8 @@ void app::mouse_up( const SDL_MouseButtonEvent& event ) {
 		middle_mouse_held = false;
 	}
 
-	if ( selected_road != -1 && selected_marker && road_segments[ selected_road ].get_id() == selected_marker->get_road_connection()->get_id() ) {
-		road_segments[ selected_road ].regenerate_road();
+	if ( selected_road != -1 && selected_marker && road_segments[ selected_road ]->get_id() == selected_marker->get_road_connection()->get_id() ) {
+		road_segments[ selected_road ]->regenerate_road();
 	}
 	mouse_dragging = false;
 	selected_marker = nullptr;

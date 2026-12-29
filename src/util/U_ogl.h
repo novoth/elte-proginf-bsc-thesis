@@ -91,6 +91,9 @@ struct marker {
 	}
 
 	void set_base_pos( glm::vec2 new_value, bool call_notify_function = true ) {
+		if ( !draggable ) {
+			return;
+		}
 		if ( base_pos == new_value ) {
 			return;
 		}
@@ -130,6 +133,10 @@ struct marker {
 	
 	road* get_road_connection() { return road_connection; }
 
+	void lock() { draggable = false; }
+	void unlock() { draggable = true; }
+	bool get_lock_status() const { return draggable; }
+
 	glm::vec3 multiply_color = glm::vec3( 1.f, 0.796f, 0.f );
 private:
 	road* road_connection;
@@ -139,6 +146,7 @@ private:
 	glm::vec2 base_pos = glm::vec2( 0.f, 0.f );
 	glm::vec2 ground_pos = glm::vec2( 0.f, 0.f );
 	glm::vec2 *update_pos = nullptr;
+	bool draggable = true;
 
 	std::function< void( marker_moved_arg ) > notify_on_update;
 };
@@ -349,7 +357,8 @@ int safe_index_vector( const std::vector< T >& vector, int idx );
 bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& point );
 std::vector< GLuint > triangulate_road( const int& left_point_count, const int& offset = 0 );
 glm::vec3 vec2_to_vec3_y0( const glm::vec2& vec );
-std::vector< glm::vec2 > get_linestrips_self_intersections( const std::vector< glm::vec2 >& combined_linestrip, const int& max = 10 );
+std::vector< glm::vec2 > get_linestrip_self_intersections( const std::vector< glm::vec2 >& linestrip, const int& max = 10 );
+std::vector< glm::vec2 > get_multi_linestrips_intersections( const std::vector< std::vector< glm::vec2 > >& combined_linestrips_list, const int& max = 10 );
 glm::vec2 get_intersection_t_u_from( const vec_pair& a, const vec_pair& b );
 float cross_2d( const glm::vec2& a, const glm::vec2& b );
 std::string vec3_to_string( const glm::vec3& vec );

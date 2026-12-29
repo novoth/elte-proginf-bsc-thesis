@@ -2,7 +2,7 @@
 
 road::road( int in_id ) {
 	id = in_id;
-	my_aabb = axis_aligned_bounding_box();
+	aabb = axis_aligned_bounding_box();
 	lanes.emplace_back( lane() );
 }
 
@@ -213,7 +213,7 @@ std::vector< marker > road::get_road_markers() {
 	marker start_m( this, &start_point, [ this ]( marker_moved_arg arg ) { marker_moved_callback( arg ); } );
 	start_m.set_offset( glm::vec2( -.5f, -.5f ) );
 	start_m.set_id( fill_marker_id( 0, 0 ) );
-	return_markers.push_back( start_m );
+	return_markers.emplace_back( start_m );
 
 	for ( int i = 0; i < bezier_segments.size(); ++i ) {
 		marker start_handle_m( this, &bezier_segments[ i ].start_handle, [ this ]( marker_moved_arg arg ) { marker_moved_callback( arg ); } );
@@ -235,9 +235,15 @@ std::vector< marker > road::get_road_markers() {
 	return return_markers;
 }
 
-void road::set_position( const int segment_idx, const int point_inside_segment, const glm::vec2 new_pos ) {
-	if ( segment_idx == -1 ) {
-		start_point = new_pos;
+void road::set_start_position( const glm::vec2& pos ) {
+	const glm::vec2 diff = pos - start_point;
+
+	start_point = pos;
+
+	for ( bezier_segment& current_segment : bezier_segments ) {
+		current_segment.start_handle += diff;
+		current_segment.end_handle += diff;
+		current_segment.end_point += diff;
 	}
 }
 
@@ -309,7 +315,7 @@ mesh road::generate_road_mesh( const float& d_t ) {
 	left_width = + left_offset;
 	right_width = width - left_offset;
 
-	my_aabb.invalidate();
+	aabb.invalidate();
 
 	if ( left_width + right_width < 0.01f ) {
 		return ret_mesh;
@@ -345,8 +351,8 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		right_points.push_back( new_right );
 		left_points.push_back( new_left );
 
-		my_aabb.include( new_right );
-		my_aabb.include( new_left );
+		aabb.include( new_right );
+		aabb.include( new_left );
 
 		road_points.push_back( p );
 
@@ -357,25 +363,26 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		}
 	}
 
-	std::vector< glm::vec2 > combined_circular_linestrip = {};
+	//std::vector< glm::vec2 > combined_circular_linestrip = {};
+	road_export.outline_circular_linestrip.clear();
 	for ( int i = 0; i < static_cast< int >( left_points.size() ); ++i ) {
-		combined_circular_linestrip.push_back( left_points[ i ] );
+		road_export.outline_circular_linestrip.push_back( left_points[ i ] );
 	}
 	for ( int i = static_cast< int >( right_points.size() ) - 1; i >= 0; --i ) {
-		combined_circular_linestrip.push_back( right_points[ i ] );
+		road_export.outline_circular_linestrip.push_back( right_points[ i ] );
 	}
 	if ( !left_points.empty() ) {
-		combined_circular_linestrip.push_back( left_points[ 0 ] );
+		road_export.outline_circular_linestrip.push_back( left_points[ 0 ] );
 	}
 
 	clean_ogl_obj( road_export.outline_gpu );
 	road_export.outline_mesh.vertices.clear();
-	road_export.outline_mesh.indices.reserve( combined_circular_linestrip.size() );
+	road_export.outline_mesh.indices.reserve( road_export.outline_circular_linestrip.size() );
 	road_export.outline_mesh.indices.clear();
-	road_export.outline_mesh.indices.reserve( combined_circular_linestrip.size() );
+	road_export.outline_mesh.indices.reserve( road_export.outline_circular_linestrip.size() * 2 );
 	road_export.outline_mesh.is_lines = true;
 
-	for ( glm::vec2 pos : combined_circular_linestrip ) {
+	for ( glm::vec2 pos : road_export.outline_circular_linestrip ) {
 		vertex v;
 		v.pos = vec2_to_vec3_y0( pos );
 		v.uv = v.pos;
@@ -388,14 +395,14 @@ mesh road::generate_road_mesh( const float& d_t ) {
 
 	road_export.outline_gpu = create_obj_from_mesh( road_export.outline_mesh );
 
-	std::vector< glm::vec2 > intersections = get_linestrips_self_intersections( combined_circular_linestrip );
+	std::vector< glm::vec2 > intersections = get_linestrip_self_intersections( road_export.outline_circular_linestrip );
 
 	if ( !found_problems && !intersections.empty() ) {
 		found_problems = true;
 	}
 
 	if ( found_problems ) {
-		draw_quad_into_line_mesh( indices, vertices, my_aabb.x_min_y_min(), my_aabb.x_min_y_max(), my_aabb.x_max_y_max(), my_aabb.x_max_y_min(), aabb_outline_color );
+		draw_quad_into_line_mesh( indices, vertices, aabb.x_min_y_min(), aabb.x_min_y_max(), aabb.x_max_y_max(), aabb.x_max_y_min(), aabb_outline_color );
 
 		vertex last_vtx = vertices.back();
 		last_vtx.tex_id = -10.f;
@@ -449,14 +456,6 @@ mesh road::generate_road_mesh( const float& d_t ) {
 
 			indices.push_back( ( GLuint )vertices.size() );
 			vertices.push_back( v );
-		}
-
-		int intersection_shown_count = 0;
-		for ( glm::vec2 intersection : intersections ) {
-			draw_quad_into_line_mesh( indices, vertices, intersection + glm::vec2( -.2, -.2 ), intersection + glm::vec2( .2f, -0.2f ), intersection + glm::vec2( .2f, .2f ), intersection + glm::vec2( -.2f, .2f ), not_allowed_vertex_color );
-			if ( ++intersection_shown_count > 10 ) {
-				break;
-			}
 		}
 		
 		ret_mesh.is_lines = true;
@@ -789,7 +788,7 @@ float road::get_centerline_length_of_road( const float& from_t, const float& to_
 }
 
 bool road::is_point_in_road( const glm::vec2& p ) {
-	if ( !my_aabb.is_included( p ) ) {
+	if ( !aabb.is_included( p ) ) {
 		return false;
 	}
 
@@ -826,6 +825,10 @@ bool road::is_point_in_road( const glm::vec2& p ) {
 }
 
 void road::split_at_param( const float& t ) {
+	if ( static_cast< int >( bezier_segments.size() ) >= 64 ) {
+		return;
+	}
+
 	const int segment_idx = static_cast< int >( std::floor( t ) );
 
 	if ( segment_idx == segment_count() ) {
