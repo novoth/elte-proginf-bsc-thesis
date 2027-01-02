@@ -77,7 +77,7 @@ private:
 // ===== road Manipulation =====
 	std::vector< std::unique_ptr< road > > road_segments = {};
 	marker* selected_marker = nullptr;
-	int selected_road = -1;
+	road* selected_road = nullptr;
 	const float tmp_road_resolution = 0.01f;
 	const float tmp_road_lowres = 0.2f;
 
@@ -137,16 +137,14 @@ private:
 	bool middle_mouse_held = false;
 
 // ===== ImGui =====
-	void render_selected_road_lane_editor_gui();
+	void render_road_lane_editor_gui( road& about );
 	void render_info_window();
 	void render_settings_window();
+	void render_road_window( road& about );
 
 	bool show_imgui = true;
 	bool show_info_window = false;
 	bool show_settings_window = false;
-
-	int lane_edited = -1;
-	bool showing_lane_add_modal = false;
 
 	bool rotating_markers = true;
 };

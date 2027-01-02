@@ -317,6 +317,7 @@ mesh road::generate_road_mesh( const float& d_t ) {
 
 	aabb.invalidate();
 
+	// should not run with lanes.size() >= 1
 	if ( left_width + right_width < 0.01f ) {
 		return ret_mesh;
 	}
@@ -332,8 +333,8 @@ mesh road::generate_road_mesh( const float& d_t ) {
 	const float t_max = ( float )segment_count();
 	bool found_problems = false;
 
+	// create and fill information of road points
 	for ( float t = 0.f; t <= t_max; t += d_t ) {
-
 		road_point p;
 		p.pos = sample_bezier_auto_segment( t );
 		p.forward = glm::normalize( sample_bezier_derivative_auto( 1, t ) );
@@ -345,8 +346,8 @@ mesh road::generate_road_mesh( const float& d_t ) {
 			found_problems = true;
 		}
 
-		glm::vec2 new_left = p.pos - right_width * p.right;
-		glm::vec2 new_right = p.pos + left_width * p.right;
+		glm::vec2 new_left = p.pos - left_width * p.right;
+		glm::vec2 new_right = p.pos + right_width * p.right;
 
 		right_points.push_back( new_right );
 		left_points.push_back( new_left );
@@ -356,14 +357,12 @@ mesh road::generate_road_mesh( const float& d_t ) {
 
 		road_points.push_back( p );
 
-		//std::cout << "Accumulated road length: " << get_centerline_length_of_road( 0.f, t ) << std::endl;
-
 		if ( t > t_max - d_t && t < t_max ) {
 			t = t_max - d_t;
 		}
 	}
 
-	//std::vector< glm::vec2 > combined_circular_linestrip = {};
+	// setup circular outline for linestip rendering
 	road_export.outline_circular_linestrip.clear();
 	for ( int i = 0; i < static_cast< int >( left_points.size() ); ++i ) {
 		road_export.outline_circular_linestrip.push_back( left_points[ i ] );
@@ -371,17 +370,19 @@ mesh road::generate_road_mesh( const float& d_t ) {
 	for ( int i = static_cast< int >( right_points.size() ) - 1; i >= 0; --i ) {
 		road_export.outline_circular_linestrip.push_back( right_points[ i ] );
 	}
+
+	// this codepath does not run
 	if ( !left_points.empty() ) {
 		road_export.outline_circular_linestrip.push_back( left_points[ 0 ] );
 	}
 
+	// create linestrip for road selection outline rendering
 	clean_ogl_obj( road_export.outline_gpu );
 	road_export.outline_mesh.vertices.clear();
 	road_export.outline_mesh.indices.reserve( road_export.outline_circular_linestrip.size() );
 	road_export.outline_mesh.indices.clear();
 	road_export.outline_mesh.indices.reserve( road_export.outline_circular_linestrip.size() * 2 );
 	road_export.outline_mesh.is_lines = true;
-
 	for ( glm::vec2 pos : road_export.outline_circular_linestrip ) {
 		vertex v;
 		v.pos = vec2_to_vec3_y0( pos );
@@ -392,16 +393,17 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		road_export.outline_mesh.indices.push_back( static_cast< GLuint >( road_export.outline_mesh.vertices.size() ) );
 		road_export.outline_mesh.vertices.push_back( v );
 	}
-
 	road_export.outline_gpu = create_obj_from_mesh( road_export.outline_mesh );
 
+	// test for self intersections including ones by curve radius overstepping
 	std::vector< glm::vec2 > intersections = get_linestrip_self_intersections( road_export.outline_circular_linestrip );
-
 	if ( !found_problems && !intersections.empty() ) {
 		found_problems = true;
 	}
 
+	// fill actual road geometry for triangle or linestrip rendering
 	if ( found_problems ) {
+		// linestrip rendering will be used
 		draw_quad_into_line_mesh( indices, vertices, aabb.x_min_y_min(), aabb.x_min_y_max(), aabb.x_max_y_max(), aabb.x_max_y_min(), aabb_outline_color );
 
 		vertex last_vtx = vertices.back();
@@ -461,9 +463,12 @@ mesh road::generate_road_mesh( const float& d_t ) {
 		ret_mesh.is_lines = true;
 		road_export.valid = false;
 	} else {
+		// triangle rendering will be used
 		float used_tex_id = -1.f;
 		float cummulative_width = 0.f;
 		int lane_indices_offset = 0;
+
+		// create separate geometry for merged lanes instead of regular lanes so as to cut down on memory usage
 		for ( const lane& merged_lane : local_merged_lanes ) {
 			switch ( merged_lane.type ) {
 				case lane_type::ROAD:
@@ -511,6 +516,7 @@ mesh road::generate_road_mesh( const float& d_t ) {
 				++i;
 			}
 
+			// not real triangulation, because it has a triangle_strip-like geometry
 			std::vector< GLuint > current_merged_lane_indices = triangulate_road( static_cast< int >( road_points.size() ), lane_indices_offset );
 			indices.insert( indices.end(), current_merged_lane_indices.begin(), current_merged_lane_indices.end() );
 
@@ -523,7 +529,10 @@ mesh road::generate_road_mesh( const float& d_t ) {
 	ret_mesh.vertices = vertices;
 	ret_mesh.indices = indices;
 
-	full_length = get_centerline_length_of_road( 0.f, static_cast< float >( segment_count() ) );
+	// testing arc length calculation with right offsets
+	left_len = get_road_length_with_right_offset( 0.f, static_cast< float >( segment_count() ), -left_width );
+	right_len = get_road_length_with_right_offset( 0.f, static_cast< float >( segment_count() ), right_width );
+	center_len = get_road_length_with_right_offset( 0.f, static_cast< float >( segment_count() ), 0.f );
 
 	return ret_mesh;
 }
@@ -636,7 +645,7 @@ void road::offset_setting_changed() {
 	}
 
 	if ( offset_setting == 0 ) {
-		left_offset = get_width();
+		left_offset = 0.f;
 		return;
 	}
 
@@ -652,16 +661,13 @@ void road::offset_setting_changed() {
 				cummulative_width += current_lane.width;
 			}
 
-			left_offset = get_width() - cummulative_width;
+			left_offset = cummulative_width;
 			return;
 		} else {
 			cummulative_width += current_lane.width;
 		}
-
 		++i;
 	}
-
-	throw std::exception( "How did we get here?" );
 }
 
 float road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) {
@@ -698,7 +704,7 @@ float road::get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret ) 
 	return closest_t + static_cast< float >( closest_t_segment );
 }
 
-float road::get_centerline_length_of_road( const float& from_t, const float& to_t ) {
+float road::get_road_length_with_right_offset( const float& from_t, const float& to_t, const float& right_offset ) {
 	const int m = 10;
 	float used_from_t = from_t;
 	float used_to_t = to_t;
@@ -715,19 +721,21 @@ float road::get_centerline_length_of_road( const float& from_t, const float& to_
 		used_to_t = static_cast< float >( segment_count() );
 	}
 
-	if ( from_t == to_t ) {
-		return 0.f;
-	} else if ( from_t > to_t ) {
+	if ( used_from_t > used_to_t ) {
 		float tmp = used_from_t;
 		used_from_t = used_to_t;
 		used_to_t = tmp;
 	}
 
-	int start_segment = static_cast< int >( std::floor( from_t ) );
-	int end_segment = static_cast< int >( std::floor( to_t ) );
+	if ( used_from_t == used_to_t ) {
+		return 0.f;
+	}
 
-	float start_0_to_1 = from_t - static_cast< float >( start_segment );
-	float end_0_to_1 = to_t - static_cast< float >( end_segment );
+	int start_segment = static_cast< int >( std::floor( used_from_t ) );
+	int end_segment = static_cast< int >( std::floor( used_to_t ) );
+
+	float start_0_to_1 = used_from_t - static_cast< float >( start_segment );
+	float end_0_to_1 = used_to_t - static_cast< float >( end_segment );
 
 	if ( end_segment == segment_count() ) {
 		--end_segment;
@@ -743,7 +751,7 @@ float road::get_centerline_length_of_road( const float& from_t, const float& to_
 		const glm::vec2 c = bezier_segments[ start_segment ].end_handle;
 		const glm::vec2 d = bezier_segments[ start_segment ].end_point;
 
-		return get_length_of_bezier_line( a, b, c, d, start_0_to_1, end_0_to_1, m );
+		return get_length_of_bezier_line( a, b, c, d, start_0_to_1, end_0_to_1, m, right_offset );
 	} else {
 		float ret = 0.f;
 
@@ -762,7 +770,7 @@ float road::get_centerline_length_of_road( const float& from_t, const float& to_
 			c = bezier_segments[ start_segment ].end_handle;
 			d = bezier_segments[ start_segment ].end_point;
 
-			ret += get_length_of_bezier_line( a, b, c, d, start_0_to_1, 1.f, m );
+			ret += get_length_of_bezier_line( a, b, c, d, start_0_to_1, 1.f, m, right_offset );
 		}
 
 		for ( int i = start_segment + 1; i < end_segment; ++i ) {
@@ -771,7 +779,7 @@ float road::get_centerline_length_of_road( const float& from_t, const float& to_
 			c = bezier_segments[ i ].end_handle;
 			d = bezier_segments[ i ].end_point;
 
-			ret += get_length_of_bezier_line( a, b, c, d, 0.f, 1.f, m );
+			ret += get_length_of_bezier_line( a, b, c, d, 0.f, 1.f, m, right_offset );
 		}
 
 		{
@@ -780,7 +788,7 @@ float road::get_centerline_length_of_road( const float& from_t, const float& to_
 			c = bezier_segments[ end_segment ].end_handle;
 			d = bezier_segments[ end_segment ].end_point;
 
-			ret += get_length_of_bezier_line( a, b, c, d, 0.f, end_0_to_1, m );
+			ret += get_length_of_bezier_line( a, b, c, d, 0.f, end_0_to_1, m, right_offset );
 
 			return ret;
 		}
@@ -811,13 +819,13 @@ bool road::is_point_in_road( const glm::vec2& p ) {
 		return false;
 	}
 
-	if ( side > 0 && dist > right_width ) {
-		// right side, and distance outside of right width
+	if ( side > 0 && dist > left_width ) {
+		// left side, and distance outside of left width
 		return false;
 	}
 
-	if ( side < 0 && dist > left_width ) {
-		// left side, and distance within left width
+	if ( side < 0 && dist > right_width ) {
+		// right side, and distance outside of right width
 		return false;
 	}
 

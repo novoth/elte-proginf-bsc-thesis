@@ -171,10 +171,10 @@ void app::update( const float dt ) {
 	camera_fov_y_degrees = glm::degrees( saved_camera->get_fov_y() );
 	marker_grab_radius = camera_dist * marker_relative_scale * camera_fov_y_degrees / 180.f;
 
-	if ( middle_mouse_held && selected_road != -1 ) {
+	if ( middle_mouse_held && selected_road ) {
 		load_mouse_ground_pos_into_vector();
 		glm::vec2 closest_pos = glm::vec2( -3.f, -3.f );
-		road_segments[ selected_road ]->get_closest_parameter_to_road( mouse_ground_intersection, &closest_pos );
+		selected_road->get_closest_parameter_to_road( mouse_ground_intersection, &closest_pos );
 		tmp_closest_marker.set_base_pos( closest_pos );
 	}
 }
@@ -188,11 +188,9 @@ marker* app::get_nearest_marker( const glm::vec2& nearest_to, const float& max_r
 	float min_sqr_dist = max_radius * max_radius;
 	marker* min_marker = nullptr;
 
-	int i = 0;
 	for ( const std::unique_ptr< road >& ptr : road_segments ) {
 		road& current_road = *ptr;
-		if ( i != selected_road && !current_road.force_markers_shown ) {
-			++i;
+		if ( ( selected_road && current_road.get_id() != selected_road->get_id() ) && !current_road.get_force_marker_status() ) {
 			continue;
 		}
 
@@ -208,7 +206,6 @@ marker* app::get_nearest_marker( const glm::vec2& nearest_to, const float& max_r
 				min_sqr_dist = sqr_dist;
 			}
 		}
-		++i;
 	}
 
 	return min_marker;
@@ -227,7 +224,6 @@ void app::check_all_road_intersections() {
 
 	for ( const std::unique_ptr< road >& ptr : road_segments ) {
 		road& current_road = *ptr;
-
 		all_outlines.emplace_back( current_road.road_export.outline_circular_linestrip );
 	}
 
@@ -244,15 +240,19 @@ void app::check_all_road_intersections() {
 
 		roads_intersections_markers.emplace_back( current_marker );
 	}
-	std::cout << std::endl;
 }
 #pragma endregion
 
 void app::tmp_select_road( const int& new_selected_road ) {
-	selected_road = new_selected_road;
-	if ( selected_road == -1 ) { return; }
+	if ( new_selected_road < 0 ) {
+		selected_road = nullptr;
+		return;
+	}
 
-	road_segments[ selected_road ]->regenerate_markers();
+	selected_road = road_segments[ new_selected_road ].get();
+	if ( selected_road ) { return; }
+
+	selected_road->regenerate_markers();
 }
 
 #pragma region rendering
@@ -302,15 +302,12 @@ void app::render_all_markers() {
 
 	const glm::mat4 preprocess_mtx = glm::translate( glm::mat4( 1.f ), vec2_to_vec3_y0( -tmp_closest_marker.get_offset() ) ) * glm::rotate( glm::mat4( 1.f ), marker_rotate_time, glm::vec3( 0.f, 1.f, 0.f ) ) * glm::translate( glm::mat4( 1.f ), vec2_to_vec3_y0( tmp_closest_marker.get_offset() ) );
 
-	int i = 0;
 	for ( const std::unique_ptr< road >& ptr : road_segments ) {
-		road& current_road = *ptr;
-		if ( i != selected_road && !current_road.force_markers_shown ) {
-			++i;
+		if ( ( !selected_road || ptr->get_id() != selected_road->get_id() ) && !ptr->get_force_marker_status() ) {
 			continue;
 		}
 		
-		for ( marker& current_marker : current_road.road_export.markers ) {
+		for ( marker& current_marker : ptr->road_export.markers ) {
 			if ( &current_marker == selected_marker ) { continue; }
 
 			glUniform3fv( uniform_location( "mult_color" ), 1, glm::value_ptr( current_marker.multiply_color ) );
@@ -325,7 +322,6 @@ void app::render_all_markers() {
 
 			draw_ogl_obj( marker_gpu, current_marker_world_mtx * preprocess_mtx );
 		}
-		++i;
 	}
 	
 	const float held_scale = scale / 2.f;
@@ -398,20 +394,18 @@ void app::render_all_roads() {
 	glUniform1i( uniform_location( "test_texture" ), 0 );
 	glUniform1f( uniform_location( "tex_scale" ), 2.5f );
 
-	int i = 0;
-	for ( const std::unique_ptr< road >& ptr : road_segments ) {
-		road& current_road = *ptr;
-		if ( i == selected_road && current_road.road_export.valid ) {
+	if ( selected_road && selected_road->road_export.valid ) {
 			GLfloat line_width;
 			glGetFloatv( GL_LINE_WIDTH, &line_width );
 			glLineWidth( 10.f );
 
-			draw_ogl_obj( current_road.road_export.outline_gpu, glm::mat4( 1.0f ) );
+			draw_ogl_obj( selected_road->road_export.outline_gpu, glm::mat4( 1.0f ) );
 
 			glLineWidth( line_width );
-		}
-		draw_ogl_obj( current_road.road_export.road_gpu, glm::mat4( 1.0f ) );
-		++i;
+	}
+
+	for ( const std::unique_ptr< road >& ptr : road_segments ) {
+		draw_ogl_obj( ptr->road_export.road_gpu, glm::mat4( 1.0f ) );
 	}
 }
 
@@ -457,7 +451,6 @@ void app::render_gui() {
 		ImGui::SameLine();
 
 		ImGui::Checkbox( "Settings", &show_settings_window );
-		//ImGui::SameLine();
 
 		ImGui::End();
 
@@ -468,11 +461,19 @@ void app::render_gui() {
 		if ( show_info_window ) {
 			render_info_window();
 		}
+	
+		for ( const std::unique_ptr< road >& ptr : road_segments ) {
+			if ( !ptr->get_lock_window_status() && ( !selected_road || ptr->get_id() != selected_road->get_id() ) ) {
+				continue;
+			}
+
+			render_road_window( *ptr );
+		}
 	}
 }
 
 void app::render_settings_window() {
-	ImGui::Begin( "Settings", &show_settings_window, ImGuiWindowFlags_AlwaysAutoResize );
+	ImGui::Begin( "Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse );
 
 	float camera_fov_deg = glm::degrees( saved_camera->get_fov_y() );
 	if ( ImGui::SliderFloat( "FOV", &camera_fov_deg, 10.f, 150.f, "%.0f" ) ) {
@@ -489,168 +490,180 @@ void app::render_settings_window() {
 }
 
 void app::render_info_window() {
-	ImGui::Begin( "Info ", &show_info_window, ImGuiWindowFlags_AlwaysAutoResize );
+	ImGui::Begin( "Info ", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse );
 
-	if ( ImGui::CollapsingHeader( "Rendering info" ) ) {
-
-		ImGui::BulletText( "FPS: %.1f", ImGui::GetIO().Framerate );
-		ImGui::BulletText( "Draw Calls: %d", draw_call_count);
-		ImGui::BulletText( "Triangles: %d", triangles_rendered );
-		ImGui::BulletText( "Lines: %d", line_segments_rendered );
-	}
+	ImGui::Text( "FPS: %.1f", ImGui::GetIO().Framerate );
+	ImGui::Text( "Draw Calls: %d", draw_call_count);
+	ImGui::Text( "Triangles: %d", triangles_rendered );
+	ImGui::Text( "Lines: %d", line_segments_rendered );
 
 	ImGui::Text( "Facing: %c", orientation_char_from_camera_u( saved_camera->u ) );
-
-	ImGui::Separator();
-
-	if ( selected_road != -1 && ImGui::CollapsingHeader( "road" ) ) {
-		road& current_road = *road_segments[ selected_road ];
-		ImGui::Text( "Road Length: %f", current_road.full_length );
-
-		ImGui::Checkbox( "Force Markers Shown", &current_road.force_markers_shown );
-
-		ImGui::SameLine();
-		if ( ImGui::Button( "Regenerate" ) ) {
-			road_segments[ selected_road ]->regenerate_road();
-		}
-
-		if ( ImGui::SliderInt( "Road Offset Setting", &current_road.offset_setting, 0, current_road.get_offset_setting_option_count() ) ) {
-			current_road.offset_setting_changed();
-			current_road.regenerate_road( tmp_road_lowres );
-		}
-
-		app::render_selected_road_lane_editor_gui();
-	}
-
 
 	ImGui::End();
 }
 
-void app::render_selected_road_lane_editor_gui() {
-	if ( selected_road < 0 ) {
-		return;
+void app::render_road_lane_editor_gui( road& about ) {
+	ImGui::SeparatorText( "Lanes" );
+
+	std::vector< lane >& lanes = about.lanes;
+
+	bool dirty = false;
+
+	if ( ImGui::Button( "Add" ) ) {
+		lanes.emplace_back();
+		dirty = true;
 	}
 
-	if ( ImGui::CollapsingHeader( "lanes" ) ) {
-		std::vector< lane >& lanes = road_segments[ selected_road ]->lanes;
-
-		bool dirty = false;
-
-		if ( ImGui::Button( "Add" ) ) {
-			lanes.emplace_back();
-			dirty = true;
-		}
-
-		int edit_index = -1;
-		int move_from_index = -1;
-		int move_to_index = -1;
-		int delete_index = -1;
+	int edit_index = -1;
+	int move_from_index = -1;
+	int move_to_index = -1;
+	int delete_index = -1;
 
 
-		const int lane_count = static_cast< int >( lanes.size() );
+	const int lane_count = static_cast< int >( lanes.size() );
 
-		for ( int i = 0; i < lane_count; ++i ) {
-			ImGui::PushID( i );
+	for ( int i = 0; i < lane_count; ++i ) {
+		ImGui::PushID( i );
 
-			const char* label;
-			if ( lanes[ i ].name.empty() ) {
-				label = "lane #?";
-			} else {
-				label = lanes[ i ].name.c_str();
-			}
-
-			ImGui::Selectable( label, lane_edited == i, ImGuiSelectableFlags_AllowDoubleClick, ImVec2( 180, 0 ) );
-			if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-				edit_index = i;
-			}
-
-			ImGui::SameLine();
-
-			ImGui::BeginDisabled( i == 0 );
-			if ( ImGui::ArrowButton( "move up", ImGuiDir_Up ) ) {
-				move_from_index = i;
-				move_to_index = i - 1;
-			}
-			ImGui::EndDisabled();
-
-			ImGui::SameLine();
-
-			ImGui::BeginDisabled( i == lane_count - 1 );
-			if ( ImGui::ArrowButton( "move down", ImGuiDir_Down ) ) {
-				move_from_index = i;
-				move_to_index = i + 1;
-			}
-			ImGui::EndDisabled();
-
-			ImGui::SameLine();
-
-			ImGui::BeginDisabled( lane_count <= 1 );
-			if ( ImGui::Button( "Del" ) ) {
-				delete_index = i;
-			}
-			ImGui::EndDisabled();
-
-			ImGui::PopID();
-		}
-
-		if ( move_from_index != -1 ) {
-			std::swap( lanes[ move_from_index ], lanes[ move_to_index ] );
-			dirty = true;
-		} else if ( delete_index != -1 ) {
-			lanes.erase( lanes.begin() + delete_index );
-			dirty = true;
-		}
-
-		ImGui::Separator();
-
-
-		if ( edit_index != -1 ) {
-			lane_edited = edit_index;
-			ImGui::OpenPopup( "Edit lane" );
-		}
-
-		bool is_modal_open = true;
-
-		if ( ImGui::BeginPopupModal( "Edit lane", &is_modal_open, ImGuiWindowFlags_AlwaysAutoResize ) ) {
-			if ( lane_edited >= 0 && lane_edited < static_cast< int >( lanes.size() ) ) {
-				lane& edited_lane = lanes[ lane_edited ];
-
-				char lane_name[ 16 ];
-				std::snprintf( lane_name, sizeof( lane_name ), "%s", edited_lane.name.c_str() );
-
-				if ( ImGui::InputText( "Name", lane_name, sizeof( lane_name ) ) ) {
-					dirty = true;
-					edited_lane.name = lane_name;
-				}
-
-				int type = static_cast< int >( edited_lane.type );
-				if ( ImGui::Combo( "Type", &type, lane_type_strings, 4 ) ) {
-					edited_lane.type = static_cast< lane_type >( type );
-					dirty = true;
-				}
-
-				if ( ImGui::SliderFloat( "Width", &edited_lane.width, 1.f, 5.f, "%.1f", ImGuiSliderFlags_AlwaysClamp ) ) {
-					dirty = true;
-				}
-
-				ImGui::BeginDisabled( true );
-				if ( ImGui::Checkbox( "Raised", &edited_lane.raised ) ) {
-					dirty = true;
-				}
-				ImGui::EndDisabled();
-			} else {
-				ImGui::CloseCurrentPopup();	
-			}
-
-			ImGui::EndPopup();
+		const char* label;
+		if ( lanes[ i ].name.empty() ) {
+			label = "lane #?";
 		} else {
-			lane_edited = -1;
+			label = lanes[ i ].name.c_str();
 		}
 
-		if ( dirty ) {
-			road_segments[ selected_road ]->regenerate_road( tmp_road_lowres );
+		ImGui::Selectable( label, about.lane_edited == i, ImGuiSelectableFlags_AllowDoubleClick, ImVec2( 180, 0 ) );
+		if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+			edit_index = i;
 		}
+
+		ImGui::SameLine();
+
+		ImGui::BeginDisabled( i == 0 );
+		if ( ImGui::ArrowButton( "move up", ImGuiDir_Up ) ) {
+			move_from_index = i;
+			move_to_index = i - 1;
+		}
+		ImGui::EndDisabled();
+
+		ImGui::SameLine();
+
+		ImGui::BeginDisabled( i == lane_count - 1 );
+		if ( ImGui::ArrowButton( "move down", ImGuiDir_Down ) ) {
+			move_from_index = i;
+			move_to_index = i + 1;
+		}
+		ImGui::EndDisabled();
+
+		ImGui::SameLine();
+
+		ImGui::BeginDisabled( lane_count <= 1 );
+		if ( ImGui::Button( "Del" ) ) {
+			delete_index = i;
+		}
+		ImGui::EndDisabled();
+
+		ImGui::PopID();
 	}
+
+	if ( move_from_index != -1 ) {
+		std::swap( lanes[ move_from_index ], lanes[ move_to_index ] );
+		dirty = true;
+	} else if ( delete_index != -1 ) {
+		lanes.erase( lanes.begin() + delete_index );
+		dirty = true;
+	}
+
+	ImGui::Separator();
+
+
+	if ( edit_index != -1 ) {
+		about.lane_edited = edit_index;
+		ImGui::OpenPopup( "Edit lane" );
+	}
+
+	bool is_modal_open = true;
+
+	if ( is_modal_open && ImGui::BeginPopupModal( "Edit lane", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+		int lane_edited = 0;
+		if ( about.lane_edited >= 0 && about.lane_edited < static_cast< int >( lanes.size() ) ) {
+			lane& edited_lane = lanes[ about.lane_edited ];
+
+			char lane_name[ 16 ];
+			std::snprintf( lane_name, sizeof( lane_name ), "%s", edited_lane.name.c_str() );
+
+			if ( ImGui::InputText( "Name", lane_name, sizeof( lane_name ) ) ) {
+				dirty = true;
+				edited_lane.name = lane_name;
+			}
+
+			int type = static_cast< int >( edited_lane.type );
+			if ( ImGui::Combo( "Type", &type, lane_type_strings, 4 ) ) {
+				edited_lane.type = static_cast< lane_type >( type );
+				dirty = true;
+			}
+
+			if ( ImGui::SliderFloat( "Width", &edited_lane.width, 1.f, 5.f, "%.2f", ImGuiSliderFlags_AlwaysClamp ) ) {
+				edited_lane.width = std::round( 20.f * edited_lane.width ) / 20.f;
+				dirty = true;
+			}
+
+			ImGui::BeginDisabled( true );
+			if ( ImGui::Checkbox( "Raised", &edited_lane.raised ) ) {
+				dirty = true;
+			}
+			ImGui::EndDisabled();
+
+			ImGui::SameLine();
+			if ( ImGui::Button( "Close" ) ) {
+				is_modal_open = false;
+			}
+		} else {
+			ImGui::CloseCurrentPopup();	
+		}
+
+		ImGui::EndPopup();
+	}
+
+	if ( !is_modal_open ) {
+		about.lane_edited = -1;
+	}
+
+	if ( dirty ) {
+		about.regenerate_road( tmp_road_lowres );
+	}
+}
+
+void app::render_road_window( road& about ) {
+	std::stringstream ss;
+	ss << "Road #" << about.get_id();
+
+	ImGui::Begin( ss.str().c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse );
+
+	bool lws = about.get_lock_window_status();
+	ImGui::Checkbox( "Lock Open", &lws );
+	about.set_lock_window_status( lws );
+
+	ImGui::SameLine();
+	bool fms = about.get_force_marker_status();
+	ImGui::Checkbox( "Fore Markers Shown", &fms );
+	about.set_force_marker_status( fms );
+	
+	if ( ImGui::Button( "Regenerate Geometry" ) ) {
+		about.regenerate_road();
+	}
+
+	ImGui::Text( "Length: r: %.2f, c: %.2f, l: %.2f", about.right_len, about.center_len, about.left_len );
+	ImGui::Text( "Width: r: %.2f, l: %.2f, sum: %.2f", about.right_width, about.left_width, about.left_width + about.right_width );
+
+	if ( ImGui::SliderInt( "Road Offset Setting", &about.offset_setting, 0, about.get_offset_setting_option_count() ) ) {
+		about.offset_setting_changed();
+		about.regenerate_road( tmp_road_lowres );
+	}
+
+	app::render_road_lane_editor_gui( about );
+
+	ImGui::End();
 }
 #pragma endregion
 
@@ -666,14 +679,14 @@ void app::keyboard_down( const SDL_KeyboardEvent& event ) {
 	} else if ( event.key == SDLK_F1 ) {
 		show_imgui = !show_imgui;
 	} else if ( event.key == SDLK_SPACE ) {
-		if ( selected_road != -1 && load_mouse_ground_pos_into_vector() ) {
-			road_segments[ selected_road ]->split_at_param( road_segments[ selected_road ]->get_closest_parameter_to_road( mouse_ground_intersection, nullptr ) );
+		if ( selected_road && load_mouse_ground_pos_into_vector() ) {
+			selected_road->split_at_param( selected_road->get_closest_parameter_to_road( mouse_ground_intersection, nullptr ) );
 		}
 	} else if ( event.key == SDLK_M ) {
-		if ( selected_road != -1 && load_mouse_ground_pos_into_vector() ) {
+		if ( selected_road && load_mouse_ground_pos_into_vector() ) {
 			selected_marker = get_nearest_marker( mouse_ground_intersection, marker_grab_radius );
 			if ( selected_marker ) {
-				road_segments[ selected_road ]->merge_at_marker( *selected_marker );
+				selected_road->merge_at_marker( *selected_marker );
 			}
 		}
 	} else if ( event.key == SDLK_N && load_mouse_ground_pos_into_vector() ) {
@@ -690,10 +703,16 @@ void app::keyboard_down( const SDL_KeyboardEvent& event ) {
 	} else if ( event.key == SDLK_C ) {
 		check_all_road_intersections();
 	} else if ( event.key == SDLK_BACKSPACE ) {
-		if ( selected_road >= 0 && selected_road < static_cast< int >( road_segments.size() ) ) {
+		if ( selected_road ) {
 			deselect_marker();
-			road_segments.erase( road_segments.begin() + selected_road );
-			tmp_select_road( -1 );
+			int i = 0;
+			for ( ; i < static_cast< int >( road_segments.size() ); ++i ) {
+				if ( road_segments[ i ]->get_id() == selected_road->get_id() ) {
+					break;
+				}
+			}
+			road_segments.erase( road_segments.begin() + i );
+			selected_road = nullptr;
 		}
 	}
 }
@@ -727,7 +746,7 @@ void app::mouse_down( const SDL_MouseButtonEvent& event ) {
 		}
 		break;
 	case modifier::ctrl:
-		if ( selected_road != -1 ) {
+		if ( selected_road ) {
 			unsigned int segment_id = -1;
 			unsigned int point_id = -1;
 			if ( event.button == SDL_BUTTON_LEFT && load_mouse_ground_pos_into_vector() ) {
@@ -743,7 +762,7 @@ void app::mouse_down( const SDL_MouseButtonEvent& event ) {
 					selected_marker->get_road_connection()->remove_segment( point_id == 0 );
 				}
 			}
-			tmp_select_road( selected_road );
+			selected_road->regenerate_markers();
 			
 			break;
 		}
@@ -777,8 +796,8 @@ void app::mouse_up( const SDL_MouseButtonEvent& event ) {
 		middle_mouse_held = false;
 	}
 
-	if ( selected_road != -1 && selected_marker && road_segments[ selected_road ]->get_id() == selected_marker->get_road_connection()->get_id() ) {
-		road_segments[ selected_road ]->regenerate_road();
+	if ( selected_road && selected_marker && selected_road->get_id() == selected_marker->get_road_connection()->get_id() ) {
+		selected_road->regenerate_road();
 	}
 	mouse_dragging = false;
 	selected_marker = nullptr;

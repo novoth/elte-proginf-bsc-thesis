@@ -80,11 +80,25 @@ public:
 
 	mesh generate_road_mesh( const float& d_t );
 
+	bool get_force_marker_status() const { return force_markers_shown; }
+	bool get_lock_window_status() const { return lock_edit_window_open; }
+
+	void set_force_marker_status( bool new_status ) {
+		force_markers_shown = new_status;
+		if ( force_markers_shown ) {
+			lock_edit_window_open = true;
+		}
+	}
+	void set_lock_window_status( bool new_status ) {
+		lock_edit_window_open = new_status;
+		if ( !lock_edit_window_open ) {
+			force_markers_shown = false;
+		}
+	}
+
 	std::vector< lane > lanes = {};
 
 	road_exp road_export;
-
-	bool force_markers_shown = false;
 
 	void extend_segment( bool from_front = false );
 	void remove_segment( bool from_front = false );
@@ -97,7 +111,7 @@ public:
 	void offset_setting_changed();
 
 	float get_closest_parameter_to_road( const glm::vec2& p, glm::vec2* ret );
-	float get_centerline_length_of_road( const float& from_t, const float& to_t );
+	float get_road_length_with_right_offset( const float& from_t, const float& to_t, const float& right_offset );
 	bool is_point_in_road( const glm::vec2& p );
 
 	std::function< void() > deselect_marker_callback = nullptr;
@@ -111,8 +125,15 @@ public:
 	float left_width = 0.f;
 	float right_width = 0.f;
 
-	float full_length = 0.f;
+	float left_len = 0.f;
+	float right_len = 0.f;
+	float center_len = 0.f;
+
+	int lane_edited = -1;
 private:
+	bool force_markers_shown = false;
+	bool lock_edit_window_open = false;
+
 	float left_offset = 0.f;
 
 	std::vector< lane > local_merged_lanes = {};

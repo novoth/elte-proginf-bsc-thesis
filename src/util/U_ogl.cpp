@@ -181,20 +181,6 @@ char orientation_char_from_camera_u( const float camera_u ) {
 	}
 }
 
-bool ray_hit_plane( const ray& in_ray, const glm::vec3 plane_point, const glm::vec3 plane_u, const glm::vec3 plane_v, ray_intersection& intersection ) {
-	glm::mat3 a( -in_ray.direction, plane_u, plane_v );
-	glm::vec3 b( in_ray.origin - plane_point );
-
-	if ( fabsf( glm::determinant( a ) ) < 0.001f ) { return false; }
-	glm::vec3 x = glm::inverse( a ) * b;
-
-	intersection.t = x.x;
-	intersection.u = x.y;
-	intersection.v = x.z;
-
-	return x.x >= 0;
-}
-
 bool ray_hit_ground_plane( const ray& in_ray, glm::vec2& position ) {
 	// ray.origin + ray.direction * t = ( 0.f, 0.f, 0.f ) + u * ( 1.f, 0.f, 0.f ) + v * ( 0.f, 0.f, 1.f )
 	// t * ray.direction - u * ( 1.f, 0.f, 0.f ) - v * ( 0.f, 0.f, 1.f ) = - ray.origin
@@ -227,12 +213,12 @@ glm::vec2 bezier( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, co
 	const float t2 = t1 * t1;
 	const float t3 = t2 * t1;
 
-	const glm::vec2 a3 = s_mult( 3.f, a );
-	const glm::vec2 b3 = s_mult( 3.f, b );
-	const glm::vec2 b6 = s_mult( 6.f, b );
-	const glm::vec2 c3 = s_mult( 3.f, c );
+	const glm::vec2 a3 = 3.f * a;
+	const glm::vec2 b3 = 3.f * b;
+	const glm::vec2 b6 = 6.f * b;
+	const glm::vec2 c3 = 3.f * c;
 
-	const glm::vec2 ret = s_mult( t3, d - c3 + b3 - a ) + s_mult( t2, c3 - b6 + a3 ) + s_mult( t1, b3 - a3 ) + a;
+	const glm::vec2 ret = t3 * ( d - c3 + b3 - a ) + t2 * ( c3 - b6 + a3 ) + t1 * ( b3 - a3 ) + a;
 
 	return ret;
 }
@@ -241,12 +227,12 @@ glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& 
 	const float t1 = t;
 	const float t2 = t1 * t1;
 
-	const glm::vec2 a3 = s_mult( 3.f, a );
-	const glm::vec2 b3 = s_mult( 3.f, b );
-	const glm::vec2 b6 = s_mult( 6.f, b );
-	const glm::vec2 c3 = s_mult( 3.f, c );
+	const glm::vec2 a3 = 3.f * a;
+	const glm::vec2 b3 = 3.f * b;
+	const glm::vec2 b6 = 6.f * b;
+	const glm::vec2 c3 = 3.f * c;
 
-	const glm::vec2 ret = s_mult( 3.f * t2, d - c3 + b3 - a ) + s_mult( 2.f * t1, c3 - b6 + a3 ) + b3 - a3;
+	const glm::vec2 ret = 3.f * t2 * ( d - c3 + b3 - a ) + 2.f * t1 * ( c3 - b6 + a3 ) + b3 - a3;
 
 	return ret;
 }
@@ -254,12 +240,12 @@ glm::vec2 bezier_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& 
 glm::vec2 bezier_2der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t ) {
 	const float t1 = t;
 
-	const glm::vec2 a3 = s_mult( 3.f, a );
-	const glm::vec2 b3 = s_mult( 3.f, b );
-	const glm::vec2 b6 = s_mult( 6.f, b );
-	const glm::vec2 c3 = s_mult( 3.f, c );
+	const glm::vec2 a3 = 3.f * a;
+	const glm::vec2 b3 = 3.f * b;
+	const glm::vec2 b6 = 6.f * b;
+	const glm::vec2 c3 = 3.f * c;
 
-	const glm::vec2 ret = s_mult( 6.f * t1, d - c3 + b3 - a ) + s_mult( 2.f, c3 - b6 + a3 );
+	const glm::vec2 ret = 6.f * t1 * ( d - c3 + b3 - a ) + 2.f * ( c3 - b6 + a3 );
 
 	return ret;
 }
@@ -369,15 +355,7 @@ float get_bezier_signed_curve_radius( const glm::vec2& a, const glm::vec2& b, co
 }
 
 glm::vec2 rot_right( const glm::vec2& v ) {
-	return glm::vec2( v.y, -v.x );
-}
-
-glm::vec2 s_mult( const float& s, const glm::vec2& v ) {
-	return glm::vec2( v.x * s, v.y * s );
-}
-
-glm::vec2 lerp_vec2( const glm::vec2 point_a, const glm::vec2 point_b, const float t ) {
-	return glm::vec2( point_a.x * ( 1.f - t ) + point_b.x * t, point_a.y * ( 1.f - t ) + point_b.y * t );
+	return glm::vec2( -v.y, v.x );
 }
 
 marker_id fill_marker_id( const unsigned int& segment_id, const unsigned int& point_id ) {
@@ -402,61 +380,6 @@ void read_marker_id( const marker_id& id, unsigned int& segment_id, unsigned int
 	segment_id = id >> 2;
 }
 
-bool triangle_contains_point( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& point ) {
-	// p = l1*a + l2*b + l3*c
-	// 
-	// |	p.x = (l1*a).x + (l2*b).x + (l3*c).x
-	// |	p.x = (l1*a).x + (l2*b).x + (l3*c).x
-	// |	1 = l1 + l2 + l3
-	// 
-	// [ a.x  b.x  c.x ]   [ l1 ]   [ p.x ]
-	// [ a.y  b.y  c.y ] * [ l2 ] = [ p.y ]
-	// [  1    1    1  ]   [ l3 ]   [  1  ]
-	
-	/*glm::mat3 m(
-		a.x, b.x, c.x,
-		a.y, b.y, c.y,
-		1.f, 1.f, 1.f
-	);
-	glm::vec3 p( point.x, point.y, 1.f );
-
-	glm::vec3 l123 = p * glm::inverse( m );
-	return l123.x > 0 && l123.y > 0 && l123.z > 0;*/
-
-	float dot1 = glm::dot( rot_right( c - b ), point - b );
-	float dot2 = glm::dot( rot_right( a - c ), point - c );
-	float dot3 = glm::dot( rot_right( b - a ), point - a );
-
-	bool has_neg = ( dot1 < 0 ) || ( dot2 < 0 ) || ( dot3 < 0 );
-	bool has_pos = ( dot1 > 0 ) || ( dot2 > 0 ) || ( dot3 > 0 );
-
-	return !( has_neg && has_pos );
-}
-
-bool is_convex_triangle( const glm::vec2& prev, const glm::vec2& current, const glm::vec2& next ) {
-	glm::vec2 in_edge = current - prev;
-	glm::vec2 out_edge = next - current;
-
-	return glm::dot( rot_right( in_edge ), out_edge ) > 0;
-}
-
-template <typename T>
-int safe_index_vector( const std::vector< T >& vector, int idx ) {
-	if ( vector.empty() ) {
-		throw std::exception( "Empty vector on safe indexing!" );
-	}
-
-	while ( idx < 0 ) {
-		idx += vector.size();
-	}
-
-	while ( idx >= vector.size() ) {
-		idx -= vector.size();
-	}
-
-	return idx;
-}
-
 std::vector< GLuint > triangulate_road( const int& left_point_count, const int& offset ) {
 	// first is right, then left
 	std::vector< GLuint > ret_vector = {};
@@ -466,12 +389,12 @@ std::vector< GLuint > triangulate_road( const int& left_point_count, const int& 
 		// 2i + 1 -> left point of pair
 
 		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i - 1 ) ) );
-		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) ) );
 		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i - 1 ) + 1 ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) ) );
 
 		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i - 1 ) + 1 ) );
-		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) ) );
 		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) + 1 ) );
+		ret_vector.push_back( static_cast< GLuint >( offset + 2 * ( i ) ) );
 	}
 
 	return ret_vector;
@@ -533,7 +456,7 @@ std::vector< glm::vec2 > get_multi_linestrips_intersections( const std::vector< 
 				glm::vec2 tu = get_intersection_t_u_from( *pair, *current );
 				
 				if ( tu.x > e && tu.x < 1.f - e && tu.y > e && tu.y < 1.f - e ) {
-					glm::vec2 intersection = pair->start + s_mult( tu.x, pair->end - pair->start );
+					glm::vec2 intersection = pair->start + tu.x * ( pair->end - pair->start );
 
 					intersections.push_back( intersection );
 				}
@@ -585,20 +508,37 @@ float cross_2d( const glm::vec2& a, const glm::vec2& b ) {
 	return a.x * b.y - a.y * b.x;
 }
 
-std::string vec3_to_string( const glm::vec3& vec ) {
-	std::stringstream ss;
-	ss << "( " << vec.x << ", " << vec.y << ", " << vec.z << " )";
-	return ss.str().c_str();
+glm::vec2 bezier_normal_1der( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float t ) {
+	// eB'(t) = ( B''(t) * glm::length( B'(t) ) - B'(t) * glm::dot( B'(t), B''(t) ) / glm::length( B'(t) ) ) / [ glm::length( B'(t) ) ]^2
+
+	const glm::vec2 der1 = bezier_1der( a, b, c, d, t );
+	const glm::vec2 der2 = bezier_2der( a, b, c, d, t );
+	const float l_der1 = glm::length( der1 );
+
+	//glm::vec2 e_der1 = ( der2 * l_der1 - der1 * glm::dot( der1, der2 ) / l_der1 ) / ( l_der1 * l_der1 );
+	glm::vec2 e_der1 = ( der2 / l_der1 ) - ( der1 * glm::dot( der1, der2 ) ) / ( l_der1 * l_der1 * l_der1 );
+
+	return rot_right( e_der1 );
 }
 
-std::string vec2_to_string( const glm::vec2& vec ) {
-	std::stringstream ss;
-	ss << "( " << vec.x << ", " << vec.y << " )";
-	return ss.str().c_str();
-}
-
-float get_length_of_bezier_line( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float& t0, const float& t1, const int& m ) {
+float get_length_of_bezier_line( const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec2& d, const float& t0, const float& t1, const int& m, const float& right_offset ) {
 	//
+	// első derivált egységvektor:
+	// eB(t) = B'(t) / glm::length( B'(t) )
+	// 
+	// eB'(t) = ( B''(t) * glm::length( B'(t) ) - B'(t) * [ glm::length( B'(t) ) ]' ) / [ glm::length( B'(t) ) ]^2
+	// 
+	// glm::length( B'(t) ) = sqrt( (B'(t).x)^2 + (B'(t).y)^2 )
+	// [ glm::length( B'(t) ) ]' = sqrt'( (B'(t).x)^2 + (B'(t).y)^2 ) * [ (B'(t).x)^2 + (B'(t).y)^2 ]'
+	// 
+	// sqrt'( (B'(t).x)^2 + (B'(t).y)^2 ) = 1/2 * [ B'(t).x^2 + B'(t).y^2 ]^(-1/2)
+	// [ (B'(t).x)^2 + (B'(t).y)^2 ]' = [ B'(t).x^2 ]' + [ B'(t).y^2 ]' = 2 * B'(t).x * B''(t).x + 2 * B'(t).y * B''(t).y = 2 * ( B'(t).x * B''(t).x + B'(t).y * B''(t).y )
+	// 
+	// [ glm::length( B'(t) ) ]' = 2 * ( 1/2 ) glm::dot( B'(t), B''(t) ) * [ B'(t).x^2 + B'(t).y^2 ]^(-1/2)
+	// [ glm::length( B'(t) ) ]' = glm::dot( B'(t), B''(t) ) / glm::length( B'(t) )
+	// 
+	// eB'(t) = ( B''(t) * glm::length( B'(t) ) - B'(t) * glm::dot( B'(t), B''(t) ) / glm::length( B'(t) ) ) / [ glm::length( B'(t) ) ]^2
+	// 
 	// integral_t0_t1( || B'(t) ||2 dt )
 	// 
 	// x_0 = t0
@@ -611,17 +551,22 @@ float get_length_of_bezier_line( const glm::vec2& a, const glm::vec2& b, const g
 	// numerikus integrálás összetett trapézzal
 	// T_m(B') = ( t1 - t0 ) / ( 2m ) * ( B'(x_0) + 2sum_k:1_k:m-1( B'(x_k) ) + B'(x_m) )
 	//
+	// B'(t) integrálás helyett [ B(t) + right_offset * rot_right( eB(t) ) ]'
+	// 
+	// [ B(t) + right_offset * rot_right( eB(t) ) ]' = B'(t) + right_offset * rot_right( eB'(t) )
+	// 
+	//
 
 	const float h = ( t1 - t0 ) / static_cast< float >( m );
 
 	float t_m = 0.f;
-	t_m += glm::length( bezier_1der( a, b, c, d, t0 ) );
-	t_m += glm::length( bezier_1der( a, b, c, d, t1 ) );
+	t_m += glm::length( bezier_1der( a, b, c, d, t0 ) + right_offset * bezier_normal_1der( a, b, c, d, t0 ) );
+	t_m += glm::length( bezier_1der( a, b, c, d, t1 ) + right_offset * bezier_normal_1der( a, b, c, d, t1 ) );
 
 	for ( int k = 1; k <= m - 1; ++k ) {
 		float x_k = t0 + k * h;
 
-		t_m += 2.f * glm::length( bezier_1der( a, b, c, d, x_k ) );
+		t_m += 2.f * glm::length( bezier_1der( a, b, c, d, x_k ) + right_offset * bezier_normal_1der( a, b, c, d, x_k ) );
 	}
 
 	return h / 2.f * t_m;
